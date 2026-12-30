@@ -105,9 +105,33 @@
       });
     } catch { /* no audio here */ }
   }
+  // A jet passing from left to right: filtered noise for the air, a falling low tone for the engine
+  function jet(ctx, out, seconds) {
+    const t = ctx.currentTime, peak = t + seconds * 0.45, end = t + seconds;
+    const noise = ctx.createBufferSource(), buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * seconds), ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    noise.buffer = buf;
+    const air = ctx.createBiquadFilter(), engine = ctx.createOscillator(), hum = ctx.createGain(), vol = ctx.createGain(), pan = ctx.createStereoPanner();
+    air.type = 'bandpass'; air.Q.value = 0.8;
+    air.frequency.setValueAtTime(250, t); air.frequency.exponentialRampToValueAtTime(2400, peak); air.frequency.exponentialRampToValueAtTime(180, end);
+    engine.type = 'sawtooth';
+    engine.frequency.setValueAtTime(130, t); engine.frequency.setValueAtTime(130, peak - seconds * 0.1); engine.frequency.exponentialRampToValueAtTime(70, end);
+    hum.gain.value = 0.07;
+    vol.gain.setValueAtTime(0, t); vol.gain.linearRampToValueAtTime(0.1, t + seconds * 0.12); vol.gain.exponentialRampToValueAtTime(0.75, peak); vol.gain.exponentialRampToValueAtTime(0.08, t + seconds * 0.88); vol.gain.linearRampToValueAtTime(0, end);
+    pan.pan.setValueAtTime(-0.8, t); pan.pan.linearRampToValueAtTime(0.8, end);
+    noise.connect(air).connect(vol); engine.connect(hum).connect(vol); vol.connect(pan).connect(out);
+    noise.start(t); engine.start(t); noise.stop(end); engine.stop(end);
+  }
+  function swoosh(seconds) {
+    if (mute) return;
+    try {
+      audio = audio || new (self.AudioContext || self.webkitAudioContext)();
+      audio.resume();
+      jet(audio, audio.destination, seconds);
+    } catch { /* no audio here */ }
+  }
   const SFX = {
     buy: [[220, 0, 0.12], [165, 0.07, 0.16]], sell: [[523, 0, 0.1], [784, 0.07, 0.22]],
-    plane: [[110, 0, 0.5, 'sine'], [147, 0.2, 0.5, 'sine'], [196, 0.4, 0.7, 'sine']], alarm: [[440, 0, 0.18, 'square'], [330, 0.2, 0.18, 'square'], [440, 0.4, 0.18, 'square']],
     good: [[392, 0, 0.12], [494, 0.09, 0.12], [659, 0.18, 0.3]], bad: [[196, 0, 0.2], [139, 0.16, 0.4]],
   };
 
@@ -287,9 +311,9 @@
     // Show the whole flight, also when it leaves the region on the map
     if (place(sel).region !== place(s.at).region && view !== 'world') { view = 'world'; board(); }
     const path = $('route'), ship = $('plane');
-    tone(SFX.plane);
     document.querySelectorAll('main button, header button').forEach((b) => { b.disabled = true; });
     const ms = calm.matches ? 0 : s.trips[sel][flight].days > 1 ? 1500 : 1000, t0 = performance.now(), len = path.getTotalLength();
+    swoosh((ms || 1000) / 1000 + 0.6); // rings out just after landing
     (function step(t) {
       if (!ms || !ship.isConnected) return;
       const k = Math.max(0, Math.min(1, (t - t0) / ms)), q = path.getPointAtLength(len * k * k * (3 - 2 * k));
