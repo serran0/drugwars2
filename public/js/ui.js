@@ -116,9 +116,9 @@
       <h1>Redeye</h1><p>You have a suitcase, $2,000 and 30 days. You owe Mother Quill $5,000, and it grows every day. Buy cheap in one country, sell dear in another, and get out before anyone reads your file.</p>
       <div class="row">${saved ? `<button class="main" id="resume" data-act="resume">Continue day ${saved.day}</button><button id="new" data-act="new">New game</button>` : '<button class="main" id="new" data-act="new">Start flying</button>'}</div></div>
       <ul class="tips">${best.length ? scores() : `
-        <li>${A.goodIcon('glimmer')}<span>30 countries. Each is cheap for one of the goods and pays well for another, and it changes every run.</span></li>
-        <li>${A.goodIcon('static')}<span>Contacts pass on rumours of shortages and gluts. Most are true.</span></li>
-        <li>${A.goodIcon('blue')}<span>Selling draws heat, and heat draws customs. Three strikes and you’re done.</span></li>`}</ul></div></div>`;
+        <li>${A.goodIcon('cocaine')}<span>30 countries. Each is cheap for one of the goods and pays well for another, and it changes every run.</span></li>
+        <li>${A.goodIcon('amph')}<span>Contacts pass on rumours of shortages and gluts. Most are true.</span></li>
+        <li>${A.goodIcon('oxy')}<span>Selling draws heat, and heat draws customs. Three strikes and you’re done.</span></li>`}</ul></div></div>`;
   }
 
   function stat(name, val, bar) { return `<div><dt>${name}</dt><dd class="num">${val}</dd>${bar || ''}</div>`; }
@@ -129,7 +129,7 @@
     const pos = price ? Math.max(0, Math.min(1, (price / g.base - 0.4) / 1.4)) : 0;
     return `<div class="item">${A.goodIcon(g.id)}<div><b>${g.name} ${ev ? `<span class="tag">${ev === 'short' ? 'Shortage' : 'Glut'}</span>` : ''}</b>
       ${price ? `<div class="gauge" role="img" aria-label="${pos < 0.35 ? 'Cheap' : pos > 0.6 ? 'Dear' : 'Fair'} for ${g.name}"><i style="left:${pos * 100}%"></i></div>` : ''}
-      ${have ? `<small>${have} packed, paid ${money(s.paid[g.id])}</small>` : price ? '' : '<small>Nobody is dealing today</small>'}</div>
+      ${have ? `<small>${have} packed, paid ${money(s.paid[g.id])}</small>` : `<small>${price ? `Pack of ${g.unit}` : 'Nobody is dealing today'}</small>`}</div>
       <div class="price num">${price ? money(price) : '–'}</div>
       <div class="acts"><button id="buy-${g.id}" data-act="buy" data-id="${g.id}" aria-label="Buy ${g.name}" ${maxBuy(g.id) ? '' : 'disabled'}>Buy</button><button class="sand" id="sell-${g.id}" data-act="sell" data-id="${g.id}" aria-label="Sell ${g.name}" ${maxSell(g.id) ? '' : 'disabled'}>Sell</button></div></div>`;
   }
@@ -201,7 +201,7 @@
   function amount(kind, id) {
     const g = id && good(id), price = g ? s.prices[id] : 1;
     const spec = {
-      buy: () => ({ title: `Buy ${g.name}`, max: maxBuy(id), sum: (n) => ['Cost', money(n * price)], note: () => `${money(price)} each. ${free()} free in your luggage.` }),
+      buy: () => ({ title: `Buy ${g.name}`, max: maxBuy(id), sum: (n) => ['Cost', money(n * price)], note: () => `${money(price)} per pack of ${g.unit}. ${free()} free in your luggage.` }),
       sell: () => ({ title: `Sell ${g.name}`, max: maxSell(id), sum: (n) => { const d = n * (price - s.paid[id]); return [d >= 0 ? 'Profit' : 'Loss', `${money(Math.abs(d))} on ${money(n * price)}`]; }, note: (n) => `${money(price)} each, paid ${money(s.paid[id])}. Heat up ${(g.heat * n).toFixed(1)}.` }),
       repay: () => ({ title: 'Pay the debt', max: Math.min(s.cash, s.debt), sum: (n) => ['Still owed', money(s.debt - n)], note: () => `You have ${money(s.cash)}.` }),
       borrow: () => ({ title: 'Borrow more', max: s.borrowLimit, sum: (n) => ['New debt', money(s.debt + n)], note: () => 'Mother Quill lends until you owe $15,000. It all grows 5% a day.' }),

@@ -65,7 +65,7 @@ main { max-width: 1280px; margin: auto; padding: 16px; display: grid; gap: 16px;
 .goods { display: grid; }
 .item { display: grid; grid-template-columns: 46px minmax(0, 1fr) 84px auto; gap: 4px 12px; align-items: center; padding: 11px 16px; border-top: 1px solid var(--lift); }
 .item b { font-size: 17px; display: block; line-height: 1.2; }
-.item small { font-size: 14px; color: var(--mist); display: block; }
+.item small { margin-top: 6px; font-size: 14px; color: var(--mist); display: block; }
 .item .price { text-align: right; font-size: 20px; font-weight: 700; }
 .item .acts { display: flex; gap: 6px; }
 .item .acts button { padding: 8px 13px; }

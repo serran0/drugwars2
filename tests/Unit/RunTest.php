@@ -108,7 +108,7 @@ class RunTest extends TestCase
 
     public static function badTrades(): array
     {
-        return [['buy', 'redcap', 0], ['buy', 'redcap', -5], ['buy', 'redcap', 41], ['buy', 'gold', 1], ['sell', 'redcap', 1], ['fly', 'gb', 0], ['fly', 'xx', 0], ['bags', null, 0], ['hack', null, 0]];
+        return [['buy', 'tramadol', 0], ['buy', 'tramadol', -5], ['buy', 'tramadol', 41], ['buy', 'gold', 1], ['sell', 'tramadol', 1], ['fly', 'gb', 0], ['fly', 'xx', 0], ['bags', null, 0], ['hack', null, 0]];
     }
 
     #[DataProvider('badTrades')]
@@ -123,12 +123,12 @@ class RunTest extends TestCase
     public function test_customs_block_everything_until_resolved(): void
     {
         $run = $this->run_(2, ['encounter' => ['type' => 'customs', 'bribe' => 9999999]]);
-        $run->state['cargo']['redcap'] = 11;
+        $run->state['cargo']['tramadol'] = 11;
         $this->assertFalse($run->act('fly', 'fr'));
         $this->assertFalse($run->act('leave'));
         $this->assertFalse($run->act('solve', 'bribe'));
         $this->assertTrue($run->act('solve', 'dump'));
-        $this->assertSame(5, $run->state['cargo']['redcap']);
+        $this->assertSame(5, $run->state['cargo']['tramadol']);
     }
 
     public function test_the_third_strike_ends_the_run(): void

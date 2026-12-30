@@ -42,8 +42,8 @@ class GameTest extends TestCase
     {
         $this->act('leave')->assertStatus(409);
         $this->postJson('/game');
-        $this->act('buy', ['id' => 'redcap', 'amount' => -1])->assertStatus(422);
-        $this->act('buy', ['id' => 'redcap', 'amount' => 999])->assertStatus(422)->assertJsonPath('game.cash', 2000);
+        $this->act('buy', ['id' => 'tramadol', 'amount' => -1])->assertStatus(422);
+        $this->act('buy', ['id' => 'tramadol', 'amount' => 999])->assertStatus(422)->assertJsonPath('game.cash', 2000);
         $this->act('repay', ['amount' => ['x']])->assertStatus(422);
     }
 

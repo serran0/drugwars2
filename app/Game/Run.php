@@ -277,10 +277,10 @@ final class Run
         $s = &$this->state;
         $r = $this->roll();
         if ($r < 0.07 && $this->free() > 0) {
-            $g = $this->pick(['redcap', 'moth', 'static', 'blue']);
+            $g = $this->pick(['tramadol', 'fentanyl', 'heroin', 'percocet']);
             $n = min($this->free(), $this->dice->getInt(3, 10));
             $this->stow($g, $n, 0);
-            $this->news('good', "Someone else’s suitcase, same colour as yours. Inside: $n ".Rules::GOODS[$g]['name'].'.');
+            $this->news('good', "Someone else’s suitcase, same colour as yours. Inside: $n packs of ".Rules::GOODS[$g]['name'].'.');
         } elseif ($r >= 0.07 && $r < 0.13 && $s['cash'] > 200) {
             $n = (int) round($s['cash'] * (0.04 + $this->roll() * 0.08));
             $s['cash'] -= $n;

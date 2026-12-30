@@ -23,14 +23,19 @@ final class Rules
 
     public const int PAPERS_COST = 8000;
 
-    /** heat: how much each unit sold draws attention */
+    /**
+     * One unit of luggage is a pack of 15, so base = 15 x a rough street price in dollars:
+     * 3, 5, 12, 15, 20, 22, 60 and 100. heat: how much each pack sold draws attention.
+     */
     public const array GOODS = [
-        'redcap' => ['name' => 'Redcap', 'base' => 14, 'heat' => 0.05],
-        'moth' => ['name' => 'Moth dust', 'base' => 40, 'heat' => 0.07],
-        'static' => ['name' => 'Static', 'base' => 100, 'heat' => 0.09],
-        'blue' => ['name' => 'Blue hour', 'base' => 270, 'heat' => 0.12],
-        'glimmer' => ['name' => 'Glimmer', 'base' => 700, 'heat' => 0.16],
-        'velvet' => ['name' => 'Velvet', 'base' => 1700, 'heat' => 0.22],
+        'tramadol' => ['name' => 'Tramadol', 'unit' => '15 pills', 'base' => 45, 'heat' => 0.05],
+        'fentanyl' => ['name' => 'Fentanyl patch', 'unit' => '15 patches', 'base' => 75, 'heat' => 0.08],
+        'heroin' => ['name' => 'Heroin', 'unit' => '15 bags', 'base' => 180, 'heat' => 0.12],
+        'percocet' => ['name' => 'Percocet', 'unit' => '15 pills', 'base' => 225, 'heat' => 0.1],
+        'amph' => ['name' => 'Amphetamine', 'unit' => '15 g', 'base' => 300, 'heat' => 0.12],
+        'oxy' => ['name' => 'Oxycodone', 'unit' => '15 pills', 'base' => 330, 'heat' => 0.12],
+        'meth' => ['name' => 'Methamphetamine', 'unit' => '15 g', 'base' => 900, 'heat' => 0.18],
+        'cocaine' => ['name' => 'Cocaine', 'unit' => '15 g', 'base' => 1500, 'heat' => 0.22],
     ];
 
     /**
@@ -121,7 +126,7 @@ final class Rules
         return [
             'days' => self::DAYS,
             'papersCost' => self::PAPERS_COST,
-            'goods' => $list(self::GOODS, ['name', 'base', 'heat']),
+            'goods' => $list(self::GOODS, ['name', 'unit', 'base', 'heat']),
             'places' => $list(self::PLACES, ['name', 'city', 'region']),
             'flights' => $list(self::FLIGHTS, ['name']),
         ];

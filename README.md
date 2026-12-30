@@ -2,6 +2,8 @@
 
 A browser trading game about smuggling by plane. You have 30 days and 30 countries to buy cheap, sell dear and pay off a growing debt. Every view, character and icon is an SVG drawn in code.
 
+One luggage unit is a pack of 15. Prices follow rough street prices, so their proportions are realistic.
+
 It is an original game in the buy-low, sell-high genre of old DOS trading games, with its own goods, cast, art and rules.
 
 Built with Laravel 13. Needs **PHP 8.4.1 or later** with `pdo_mysql`, and **MySQL 8**. There is no front-end build step.
