@@ -286,6 +286,23 @@ class RunTest extends TestCase
         $this->assertTrue($run->act('fly', 'fr'));
     }
 
+    public function test_rumours_never_overlap_for_the_same_drug_and_country(): void
+    {
+        for ($i = 1; $i <= 150; $i++) {
+            $run = $this->run_($i);
+            for ($trip = 0; $trip < 28; $trip++) {
+                $run->state['encounter'] = null;
+                $run->act('fly', $run->state['at'] === 'fr' ? 'gb' : 'fr');
+                $last = [];
+                foreach ($run->state['rumours'] as $r) {
+                    $key = $r['place'].$r['good'];
+                    $this->assertGreaterThan($last[$key] ?? 0, $r['start'], "seed $i");
+                    $last[$key] = $r['end'];
+                }
+            }
+        }
+    }
+
     public function test_the_browser_never_sees_the_secrets(): void
     {
         $view = $this->run_(5)->view();

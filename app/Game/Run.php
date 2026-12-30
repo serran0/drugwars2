@@ -246,8 +246,13 @@ final class Run
     private function addRumour(): void
     {
         $start = $this->state['day'] + 1;
+        // One story at a time for each drug in each country, so rumours never contradict each other
+        do {
+            $place = $this->pick(array_keys(Rules::PLACES));
+            $good = $this->pick(array_keys(Rules::GOODS));
+        } while (array_any($this->state['rumours'], fn (array $r) => $r['place'] === $place && $r['good'] === $good && $r['end'] >= $start));
         $this->state['rumours'][] = [
-            'place' => $this->pick(array_keys(Rules::PLACES)), 'good' => $this->pick(array_keys(Rules::GOODS)),
+            'place' => $place, 'good' => $good,
             'kind' => $this->roll() < 0.5 ? 'short' : 'glut', 'start' => $start, 'end' => $start + 4,
             'real' => $this->roll() < 0.8,
         ];
