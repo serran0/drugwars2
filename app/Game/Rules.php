@@ -1,0 +1,129 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Game;
+
+/** Every number that shapes the game. Tune the balance here. */
+final class Rules
+{
+    public const int DAYS = 30;
+
+    public const float INTEREST = 0.05;
+
+    public const string HOME = 'gb';
+
+    public const int CASH = 2000;
+
+    public const int DEBT = 5000;
+
+    public const int BAGS = 40;
+
+    public const int BORROW_LIMIT = 15000;
+
+    public const int PAPERS_COST = 8000;
+
+    /** heat: how much each unit sold draws attention */
+    public const array GOODS = [
+        'redcap' => ['name' => 'Redcap', 'base' => 14, 'heat' => 0.05],
+        'moth' => ['name' => 'Moth dust', 'base' => 40, 'heat' => 0.07],
+        'static' => ['name' => 'Static', 'base' => 100, 'heat' => 0.09],
+        'blue' => ['name' => 'Blue hour', 'base' => 270, 'heat' => 0.12],
+        'glimmer' => ['name' => 'Glimmer', 'base' => 700, 'heat' => 0.16],
+        'velvet' => ['name' => 'Velvet', 'base' => 1700, 'heat' => 0.22],
+    ];
+
+    /**
+     * Only geography is fixed. What is cheap or dear in a country, and which contact
+     * works there, is dealt at random for every run.
+     */
+    public const array PLACES = [
+        'gb' => ['name' => 'United Kingdom', 'city' => 'London', 'region' => 'europe', 'lat' => 51.5, 'lon' => -0.1],
+        'fr' => ['name' => 'France', 'city' => 'Paris', 'region' => 'europe', 'lat' => 48.9, 'lon' => 2.4],
+        'es' => ['name' => 'Spain', 'city' => 'Madrid', 'region' => 'europe', 'lat' => 40.4, 'lon' => -3.7],
+        'it' => ['name' => 'Italy', 'city' => 'Rome', 'region' => 'europe', 'lat' => 41.9, 'lon' => 12.5],
+        'de' => ['name' => 'Germany', 'city' => 'Berlin', 'region' => 'europe', 'lat' => 52.5, 'lon' => 13.4],
+        'nl' => ['name' => 'Netherlands', 'city' => 'Amsterdam', 'region' => 'europe', 'lat' => 52.4, 'lon' => 4.9],
+        'ch' => ['name' => 'Switzerland', 'city' => 'Zurich', 'region' => 'europe', 'lat' => 47.4, 'lon' => 8.5],
+        'gr' => ['name' => 'Greece', 'city' => 'Athens', 'region' => 'europe', 'lat' => 38.0, 'lon' => 23.7],
+        'tr' => ['name' => 'Türkiye', 'city' => 'Istanbul', 'region' => 'europe', 'lat' => 41.0, 'lon' => 29.0],
+        'no' => ['name' => 'Norway', 'city' => 'Oslo', 'region' => 'europe', 'lat' => 59.9, 'lon' => 10.8],
+        'ma' => ['name' => 'Morocco', 'city' => 'Casablanca', 'region' => 'africa', 'lat' => 33.6, 'lon' => -7.6],
+        'eg' => ['name' => 'Egypt', 'city' => 'Cairo', 'region' => 'africa', 'lat' => 30.0, 'lon' => 31.2],
+        'ng' => ['name' => 'Nigeria', 'city' => 'Lagos', 'region' => 'africa', 'lat' => 6.5, 'lon' => 3.4],
+        'ke' => ['name' => 'Kenya', 'city' => 'Nairobi', 'region' => 'africa', 'lat' => -1.3, 'lon' => 36.8],
+        'za' => ['name' => 'South Africa', 'city' => 'Cape Town', 'region' => 'africa', 'lat' => -33.9, 'lon' => 18.4],
+        'ae' => ['name' => 'United Arab Emirates', 'city' => 'Dubai', 'region' => 'africa', 'lat' => 25.2, 'lon' => 55.3],
+        'in' => ['name' => 'India', 'city' => 'Delhi', 'region' => 'asia', 'lat' => 28.6, 'lon' => 77.2],
+        'th' => ['name' => 'Thailand', 'city' => 'Bangkok', 'region' => 'asia', 'lat' => 13.8, 'lon' => 100.5],
+        'vn' => ['name' => 'Vietnam', 'city' => 'Hanoi', 'region' => 'asia', 'lat' => 21.0, 'lon' => 105.8],
+        'id' => ['name' => 'Indonesia', 'city' => 'Jakarta', 'region' => 'asia', 'lat' => -6.2, 'lon' => 106.8],
+        'cn' => ['name' => 'China', 'city' => 'Beijing', 'region' => 'asia', 'lat' => 39.9, 'lon' => 116.4],
+        'kr' => ['name' => 'South Korea', 'city' => 'Seoul', 'region' => 'asia', 'lat' => 37.6, 'lon' => 127.0],
+        'jp' => ['name' => 'Japan', 'city' => 'Tokyo', 'region' => 'asia', 'lat' => 35.7, 'lon' => 139.7],
+        'au' => ['name' => 'Australia', 'city' => 'Sydney', 'region' => 'asia', 'lat' => -33.9, 'lon' => 151.2],
+        'nz' => ['name' => 'New Zealand', 'city' => 'Auckland', 'region' => 'asia', 'lat' => -36.8, 'lon' => 174.8],
+        'us' => ['name' => 'United States', 'city' => 'New York', 'region' => 'americas', 'lat' => 40.7, 'lon' => -74.0],
+        'ca' => ['name' => 'Canada', 'city' => 'Toronto', 'region' => 'americas', 'lat' => 43.7, 'lon' => -79.4],
+        'mx' => ['name' => 'Mexico', 'city' => 'Mexico City', 'region' => 'americas', 'lat' => 19.4, 'lon' => -99.1],
+        'br' => ['name' => 'Brazil', 'city' => 'Rio de Janeiro', 'region' => 'americas', 'lat' => -22.9, 'lon' => -43.2],
+        'ar' => ['name' => 'Argentina', 'city' => 'Buenos Aires', 'region' => 'americas', 'lat' => -34.6, 'lon' => -58.4],
+    ];
+
+    /** Contact => how many countries they work in. The lender is always at home too. */
+    public const array CREW = ['lender' => 4, 'bags' => 5, 'papers' => 3, 'fixer' => 5];
+
+    public const float CHEAP = 0.75;
+
+    public const float DEAR = 1.25;
+
+    /** fare = flat + perKm * distance */
+    public const array FLIGHTS = [
+        'fly' => ['name' => 'Scheduled flight', 'flat' => 50, 'perKm' => 0.05, 'risk' => 1.0],
+        'charter' => ['name' => 'Private charter', 'flat' => 1200, 'perKm' => 0.45, 'risk' => 0.25],
+    ];
+
+    /** Flights longer than this take two days */
+    public const int LONG_HAUL_KM = 8000;
+
+    /** Luggage space => cost */
+    public const array LUGGAGE = [70 => 2500, 110 => 12000, 160 => 45000];
+
+    /** Best first: [lowest score, name, text] */
+    public const array RANKS = [
+        [1000000, 'Untouchable', 'Your own runway, your own island, no forwarding address.'],
+        [400000, 'First class for life', 'You turn left at the aircraft door and never look back.'],
+        [100000, 'Frequent flyer', 'Enough put away to stop checking over your shoulder.'],
+        [20000, 'Business class', 'A new name, a fresh start and decent legroom.'],
+        [0, 'Middle seat', 'You got out even. Plenty never do.'],
+        [PHP_INT_MIN, 'Grounded', 'Mother Quill has cancelled your passport and your credit.'],
+    ];
+
+    public const array JAILED = ['Permanently detained', 'Three strikes. The only departures board you see now is on television.'];
+
+    public static function distance(string $from, string $to): int
+    {
+        [$a, $b] = [self::PLACES[$from], self::PLACES[$to]];
+        $h = sin(deg2rad($b['lat'] - $a['lat']) / 2) ** 2
+            + cos(deg2rad($a['lat'])) * cos(deg2rad($b['lat'])) * sin(deg2rad($b['lon'] - $a['lon']) / 2) ** 2;
+
+        return (int) round(2 * 6371 * asin(min(1, sqrt($h))));
+    }
+
+    /** The fixed facts the browser needs to draw the board */
+    public static function forBrowser(): array
+    {
+        $list = fn (array $items, array $keys) => array_map(
+            fn (string $id, array $item) => ['id' => $id] + array_intersect_key($item, array_flip($keys)),
+            array_keys($items), $items,
+        );
+
+        return [
+            'days' => self::DAYS,
+            'papersCost' => self::PAPERS_COST,
+            'goods' => $list(self::GOODS, ['name', 'base', 'heat']),
+            'places' => $list(self::PLACES, ['name', 'city', 'region']),
+            'flights' => $list(self::FLIGHTS, ['name']),
+        ];
+    }
+}

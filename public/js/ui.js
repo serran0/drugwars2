@@ -1,0 +1,294 @@
+// Redeye: screens, input and sound. The server owns the rules and the saved game;
+// `s` is only the latest view it sent.
+{
+  const R = BOOT.rules, A = self.Art;
+  const $ = (id) => document.getElementById(id);
+  const app = $('app'), sheet = $('sheet');
+  const MUTE = 'redeye.mute';
+  const store = {
+    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked: the setting just won’t stick */ } },
+  };
+  const money = (n) => (n < 0 ? '−$' : '$') + Math.abs(Math.round(n)).toLocaleString('en-US');
+  const short = (n) => Math.abs(n) < 100000 ? money(n) : (n < 0 ? '−$' : '$') + (Math.abs(n) >= 1e6 ? (Math.abs(n) / 1e6).toFixed(2) + 'M' : Math.round(Math.abs(n) / 1000) + 'k');
+  const pct = (n) => Math.round(n * 100) + '%';
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+  const good = (id) => R.goods.find((g) => g.id === id);
+  const place = (id) => R.places.find((p) => p.id === id);
+  const esc = (x) => String(x).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const free = () => s.bags - s.load;
+  const maxBuy = (id) => s.prices[id] ? Math.min(free(), Math.floor(s.cash / s.prices[id])) : 0;
+  const maxSell = (id) => s.prices[id] ? s.cargo[id] : 0;
+
+  // Who meets you where is dealt per run; places without crew have one of two tipsters
+  const CREW = {
+    lender: ['Mother Quill', 'Interest never sleeps, dear. Neither do I.'],
+    bags: ['Big Tam', 'False bottoms, false sides. More room in every case.'],
+    papers: ['Inks', 'Wrong name, right photo. Good papers do half the talking.'],
+    fixer: ['Mr Pim', 'Every file has a page that can go missing. For a fee.'],
+    lookout: ['Wren', 'Quiet today. Keep your ears open and your bags shut.'],
+    insider: ['Dr Vane', 'My guests pay well and ask nothing. Do be discreet.'],
+  };
+  const JOB = { lender: 'Lender', bags: 'Luggage', papers: 'Papers', fixer: 'Fixer' };
+  const crewAt = (id) => s.crew[id] || (R.places.findIndex((x) => x.id === id) % 2 ? 'insider' : 'lookout');
+  const REGIONS = { europe: 'Europe', africa: 'Africa and Gulf', asia: 'Asia Pacific', americas: 'Americas', world: 'World' };
+
+  let view = null;
+  let s = null, saved = BOOT.game, best = BOOT.best, sel = null, busy = false, signed = false, mute = !!store.get(MUTE), trade = null;
+
+  // --- Server ---
+  let sayTimer;
+  function say(text, quiet) {
+    const box = $('say');
+    box.className = quiet ? 'quiet' : ''; box.textContent = text;
+    clearTimeout(sayTimer);
+    if (!quiet) sayTimer = setTimeout(() => { box.textContent = ''; }, 5000);
+  }
+  async function post(url, data) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST', credentials: 'same-origin', body: JSON.stringify(data || {}),
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content },
+      });
+      if (res.status === 419) { location.reload(); return null; } // the page is too old: the game is safe on the server
+      const out = await res.json();
+      if (res.ok) return out;
+      say(res.status === 429 ? 'Slow down a little, then try again.' : out.message || 'The server had a problem. Try again.');
+      if ('game' in out) { s = out.game; saved = s; sel = null; closeSheet(); render(); }
+      if (out.best) best = out.best;
+    } catch { say('No answer from the server. Check the connection and try again.'); }
+    return null;
+  }
+  // One move at a time. Returns true once the server has accepted it.
+  async function act(action, id, amount) {
+    if (busy) return false;
+    busy = true;
+    const out = await post(BOOT.urls.act, { action, id, amount, rev: s.rev });
+    busy = false;
+    if (!out) return false;
+    s = saved = out.game;
+    if (out.best) best = out.best;
+    if (s.over) { saved = null; signed = false; closeSheet(); }
+    return true;
+  }
+
+  // --- Sound: short tones made on the spot ---
+  let audio;
+  function tone(notes) {
+    if (mute) return;
+    try {
+      audio = audio || new (self.AudioContext || self.webkitAudioContext)();
+      audio.resume();
+      notes.forEach(([f, at, len, type = 'triangle']) => {
+        const o = audio.createOscillator(), v = audio.createGain(), t = audio.currentTime + at;
+        o.type = type; o.frequency.value = f;
+        v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(0.12, t + 0.015); v.gain.exponentialRampToValueAtTime(0.0001, t + len);
+        o.connect(v).connect(audio.destination); o.start(t); o.stop(t + len + 0.05);
+      });
+    } catch { /* no audio here */ }
+  }
+  const SFX = {
+    buy: [[220, 0, 0.12], [165, 0.07, 0.16]], sell: [[523, 0, 0.1], [784, 0.07, 0.22]],
+    plane: [[110, 0, 0.5, 'sine'], [147, 0.2, 0.5, 'sine'], [196, 0.4, 0.7, 'sine']], alarm: [[440, 0, 0.18, 'square'], [330, 0.2, 0.18, 'square'], [440, 0.4, 0.18, 'square']],
+    good: [[392, 0, 0.12], [494, 0.09, 0.12], [659, 0.18, 0.3]], bad: [[196, 0, 0.2], [139, 0.16, 0.4]],
+  };
+
+  const rumourText = (r) => `${good(r.good).name} is ${r.kind === 'short' ? 'running short in' : 'flooding'} ${/^United|^Nether/.test(place(r.place).name) ? 'the ' : ''}${place(r.place).name}`;
+  const when = (r) => `days ${r.start} to ${Math.min(r.end, R.days)}`;
+
+  // --- Screens ---
+  const scores = () => '<li><h2>High scores</h2></li>' + best.map((b) => `<li class="score"><span>${b.name ? esc(b.name) : 'Unsigned'}, ${b.outcome === 'jailed' ? 'jailed' : 'got out'} on day ${b.day}</span><b class="num">${money(b.score)}</b></li>`).join('');
+
+  function title() {
+    app.innerHTML = `<div class="poster"><div class="pic">${A.sunset()}</div><div class="words"><div>
+      <h1>Redeye</h1><p>You have a suitcase, $2,000 and 30 days. You owe Mother Quill $5,000, and it grows every day. Buy cheap in one country, sell dear in another, and get out before anyone reads your file.</p>
+      <div class="row">${saved ? `<button class="main" id="resume" data-act="resume">Continue day ${saved.day}</button><button id="new" data-act="new">New game</button>` : '<button class="main" id="new" data-act="new">Start flying</button>'}</div></div>
+      <ul class="tips">${best.length ? scores() : `
+        <li>${A.goodIcon('glimmer')}<span>30 countries. Each is cheap for one of the goods and pays well for another, and it changes every run.</span></li>
+        <li>${A.goodIcon('static')}<span>Contacts pass on rumours of shortages and gluts. Most are true.</span></li>
+        <li>${A.goodIcon('blue')}<span>Selling draws heat, and heat draws customs. Three strikes and you’re done.</span></li>`}</ul></div></div>`;
+  }
+
+  function stat(name, val, bar) { return `<div><dt>${name}</dt><dd class="num">${val}</dd>${bar || ''}</div>`; }
+  const meter = (v, hot) => `<div class="bar ${hot ? 'hot' : ''}"><i style="width:${Math.round(v * 100)}%"></i></div>`;
+
+  function item(g) {
+    const price = s.prices[g.id], have = s.cargo[g.id], ev = s.events[g.id];
+    const pos = price ? Math.max(0, Math.min(1, (price / g.base - 0.4) / 1.4)) : 0;
+    return `<div class="item">${A.goodIcon(g.id)}<div><b>${g.name} ${ev ? `<span class="tag">${ev === 'short' ? 'Shortage' : 'Glut'}</span>` : ''}</b>
+      ${price ? `<div class="gauge" role="img" aria-label="${pos < 0.35 ? 'Cheap' : pos > 0.6 ? 'Dear' : 'Fair'} for ${g.name}"><i style="left:${pos * 100}%"></i></div>` : ''}
+      ${have ? `<small>${have} packed, paid ${money(s.paid[g.id])}</small>` : price ? '' : '<small>Nobody is dealing today</small>'}</div>
+      <div class="price num">${price ? money(price) : '–'}</div>
+      <div class="acts"><button id="buy-${g.id}" data-act="buy" data-id="${g.id}" aria-label="Buy ${g.name}" ${maxBuy(g.id) ? '' : 'disabled'}>Buy</button><button class="sand" id="sell-${g.id}" data-act="sell" data-id="${g.id}" aria-label="Sell ${g.name}" ${maxSell(g.id) ? '' : 'disabled'}>Sell</button></div></div>`;
+  }
+
+  function services() {
+    const kind = s.crew[s.at];
+    if (kind === 'lender') return `<div class="row" style="margin:0"><button id="repay" data-act="repay" ${s.debt && s.cash ? '' : 'disabled'}>${s.debt ? 'Pay the debt' : 'Debt cleared'}</button><button id="borrow" data-act="borrow" ${s.borrowLimit ? '' : 'disabled'}>Borrow more</button></div>`;
+    if (kind === 'bags') { const b = s.nextBags; return `<div><button id="bags" data-act="bags" ${b && s.cash >= b.cost ? '' : 'disabled'}>${b ? `Get luggage for ${b.size}: ${money(b.cost)}` : 'Your luggage can’t get any bigger'}</button></div>`; }
+    if (kind === 'papers') return `<div><button id="papers" data-act="papers" ${!s.papers && s.cash >= R.papersCost ? '' : 'disabled'}>${s.papers ? 'You carry first-rate papers' : `Buy forged papers for ${money(R.papersCost)}: bluff better`}</button></div>`;
+    if (kind === 'fixer') { const c = s.fixerCost; return `<div><button id="fixer" data-act="fixer" ${s.heat >= 1 && s.cash >= c ? '' : 'disabled'}>${s.heat >= 1 ? `Lose some paperwork for ${money(c)}: heat down 50` : 'No heat to lose'}</button></div>`; }
+    return '';
+  }
+
+  const tabs = () => `<div class="tabs" role="group" aria-label="Map region">${Object.entries(REGIONS).map(([k, v]) => `<button id="tab-${k}" data-act="tab" data-id="${k}" aria-pressed="${view === k}">${v}</button>`).join('')}</div>`;
+  const chips = () => view === 'world' ? '' : `<div class="chips">${R.places.filter((x) => x.region === view).map((x) => {
+    const t = s.traits[x.id], job = JOB[s.crew[x.id]], here = x.id === s.at;
+    return `<button id="spot-${x.id}" class="chip" data-act="spot" data-id="${x.id}" aria-pressed="${x.id === sel}" ${here ? 'disabled' : ''}><b>${x.name}</b><span class="hidden">, cheap ${good(t.cheap).name}, dear ${good(t.dear).name}</span><span class="tr" aria-hidden="true"><i class="lo">${A.goodIcon(t.cheap)}</i><i class="hi">${A.goodIcon(t.dear)}</i></span><small>${here ? 'You are here' : job || x.city}</small></button>`;
+  }).join('')}</div>`;
+
+  function trip() {
+    if (s.day >= R.days) return `<div class="pad trip"><p>This is the last day. Sell what you can: goods you still carry count for only half price.</p><button class="main" id="leave" data-act="leave">Retire</button></div>`;
+    const key = '<p class="key"><i class="lo"></i> cheap here <i class="hi"></i> pays well here</p>';
+    if (!sel) return `<div class="pad trip">${view === 'world' ? '<p>Pick a country on the map, or a region above.</p>' : key + chips()}</div>`;
+    const seen = s.seen[sel], t = s.traits[sel], job = JOB[s.crew[sel]];
+    const way = (f) => { const w = s.trips[sel][f.id], late = s.day + w.days > R.days, poor = w.fare > s.cash; return `<button class="${f.id === 'fly' ? 'main' : 'sand'}" id="go-${f.id}" data-act="go" data-id="${f.id}" ${late || (poor && f.id === 'charter') ? 'disabled' : ''}>${f.name}, ${money(w.fare)}<small>${late ? 'Too far for the days left' : `${w.days} day${w.days > 1 ? 's' : ''}, ${s.load ? pct(w.risk) + ' customs risk' : 'nothing to find'}${poor && f.id === 'fly' ? '. Shortfall goes on the debt' : ''}`}</small></button>`; };
+    return `<div class="pad trip"><h3>${place(sel).city}, ${place(sel).name}</h3><p>Cheap for ${good(t.cheap).name}, pays well for ${good(t.dear).name}.${job ? ` ${CREW[s.crew[sel]][0]} works here (${job.toLowerCase()}).` : ''}</p>
+      <div class="ways">${R.flights.map(way).join('')}</div>
+      ${seen ? `<p>Prices on day ${seen.day}, when you were last there:</p><div class="last">${R.goods.map((g) => `<div>${A.goodIcon(g.id)}<span class="num">${seen.prices[g.id] ? money(seen.prices[g.id]) : 'none'}</span></div>`).join('')}</div>` : ''}
+      ${chips()}</div>`;
+  }
+
+  function board() {
+    const pl = place(s.at), role = crewAt(s.at), [who, line] = CREW[role], focus = document.activeElement && document.activeElement.id;
+    if (sel === s.at) sel = null;
+    view = view || pl.region;
+    app.innerHTML = `<header><div class="in"><h1>Redeye</h1><dl class="stats">
+        ${stat('Day', `${s.day} of ${R.days}`, meter(s.day / R.days))}${stat('Cash', short(s.cash))}${stat('Debt', short(s.debt))}
+        ${stat('Luggage', `${s.load}/${s.bags}`, meter(s.load / s.bags))}${stat('Heat', `${Math.round(s.heat)}%`, meter(s.heat / 100, true))}</dl>
+        <button id="mute" data-act="mute" aria-pressed="${mute}">${mute ? 'Sound off' : 'Sound on'}</button><button id="menu" data-act="menu">Menu</button></div></header>
+      <main><div class="col">
+        <section class="card scene"><div class="view">${A.scene(s.at, role, `${who} in ${pl.city}, ${pl.name}`)}<h2>${pl.name}<small>${pl.city}</small></h2></div>
+          ${s.news ? `<p class="news ${s.news.tone}-t">${s.news.text}</p>` : ''}
+          <div class="talk"><p><span class="who">${who}:</span> ${s.tips.length ? `“Word is that ${s.tips.map((r) => `${rumourText(r)}, ${when(r)}`).join('. And ')}.”` : `“${line}”`}</p>${services()}</div></section>
+        <section class="card market"><div class="head"><h2>Today’s prices</h2><span>${free()} free in luggage</span></div><div class="goods">${R.goods.map(item).join('')}</div></section></div>
+      <div class="col"><section class="card map">${tabs()}${A.map(s, sel, view)}${trip()}</section>
+        <section class="card pad notebook"><h2 style="margin-bottom:12px">Notebook</h2><ul class="notes">
+          ${s.heard.map((r) => `<li>${A.goodIcon(r.good)}<span>${rumourText(r)}, ${when(r)}</span></li>`).join('') || '<li style="display:block">No live rumours. Contacts share them when you land.</li>'}
+          <li style="display:block">Strikes: ${s.strikes} of 3. Debt grows 5% a day. Retiring now would net you <b class="num">${money(s.worth)}</b>.</li></ul></section></div></main>`;
+    if (focus && $(focus) && !sheet.open) $(focus).focus({ preventScroll: true });
+  }
+
+  function ending() {
+    const o = s.over;
+    app.innerHTML = `<div class="poster"><div class="pic">${o.how === 'jailed' ? A.customs() : A.dawn()}</div><div class="words"><div>
+      <h1>${o.rank}</h1><p>${o.text}</p><div class="row"><button class="main" id="new" data-act="new">Play again</button><button id="home" data-act="home">Title screen</button></div></div>
+      <div><p>Net worth after debt, day ${o.day}</p><p class="big num">${money(o.score)}</p>
+      ${signed ? '' : '<form class="sign" id="sign-form"><label>Sign the high-score board<input id="name" maxlength="20" required autocomplete="nickname"></label><button class="sand" id="sign">Sign</button></form>'}
+      <ul class="tips" style="margin-top:22px">${scores()}</ul></div></div></div>`;
+  }
+  function render() { if (!s) title(); else if (s.over) ending(); else { board(); if (s.encounter) customsSheet(); } }
+
+  // --- Dialogs ---
+  function open(html, wide) { sheet.className = wide ? 'wide' : ''; sheet.innerHTML = html; if (!sheet.open) sheet.showModal(); }
+  function closeSheet() { if (sheet.open) sheet.close(); }
+  sheet.addEventListener('cancel', (ev) => { if (s && s.encounter) ev.preventDefault(); });
+  sheet.addEventListener('close', () => { if (s && s.encounter && !s.over) customsSheet(); });
+  sheet.addEventListener('click', (ev) => { if (ev.target === sheet && !(s && s.encounter)) closeSheet(); });
+
+  function amount(kind, id) {
+    const g = id && good(id), price = g ? s.prices[id] : 1;
+    const spec = {
+      buy: () => ({ title: `Buy ${g.name}`, max: maxBuy(id), sum: (n) => ['Cost', money(n * price)], note: () => `${money(price)} each. ${free()} free in your luggage.` }),
+      sell: () => ({ title: `Sell ${g.name}`, max: maxSell(id), sum: (n) => { const d = n * (price - s.paid[id]); return [d >= 0 ? 'Profit' : 'Loss', `${money(Math.abs(d))} on ${money(n * price)}`]; }, note: (n) => `${money(price)} each, paid ${money(s.paid[id])}. Heat up ${(g.heat * n).toFixed(1)}.` }),
+      repay: () => ({ title: 'Pay the debt', max: Math.min(s.cash, s.debt), sum: (n) => ['Still owed', money(s.debt - n)], note: () => `You have ${money(s.cash)}.` }),
+      borrow: () => ({ title: 'Borrow more', max: s.borrowLimit, sum: (n) => ['New debt', money(s.debt + n)], note: () => 'Mother Quill lends until you owe $15,000. It all grows 5% a day.' }),
+    }[kind]();
+    trade = { kind, id, ...spec };
+    const start = kind === 'borrow' ? Math.min(1000, spec.max) : spec.max;
+    open(`<form class="pad" id="amount-form"><div class="${g ? 'top' : ''}">${g ? A.goodIcon(id) : ''}<h2 id="sheet-title">${spec.title}</h2></div><p id="note"></p>
+      <input type="range" id="slide" min="1" max="${spec.max}" value="${start}" aria-label="Amount">
+      <div class="amt"><input type="number" id="amount" inputmode="numeric" min="1" max="${spec.max}" value="${start}" aria-label="Exact amount"><button type="button" class="quiet" data-act="half">Half</button><button type="button" class="quiet" data-act="max">Max ${spec.max.toLocaleString('en-US')}</button></div>
+      <p class="sum num"><span id="sum-k"></span><span id="sum-v"></span></p>
+      <div class="amt"><button class="main" id="confirm">${spec.title}</button><button type="button" class="quiet" data-act="close">Cancel</button></div></form>`);
+    setAmount(start); $('confirm').focus();
+  }
+  function setAmount(n, from) {
+    const ok = Number.isInteger(n) && n >= 1 && n <= trade.max, m = ok ? n : 0;
+    if (from !== 'amount') $('amount').value = n;
+    if (from !== 'slide' && ok) $('slide').value = n;
+    const [k, v] = trade.sum(m);
+    $('sum-k').textContent = k; $('sum-v').textContent = v;
+    $('note').textContent = trade.note(m); $('confirm').disabled = !ok;
+  }
+  sheet.addEventListener('input', (ev) => { if (ev.target.id === 'slide' || ev.target.id === 'amount') setAmount(Number(ev.target.value), ev.target.id); });
+  sheet.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const n = Number($('amount').value), { kind, id } = trade;
+    $('confirm').disabled = true;
+    if (!await act(kind, id, n)) { if ($('confirm')) $('confirm').disabled = false; return; }
+    tone(kind === 'sell' || kind === 'borrow' ? SFX.sell : SFX.buy);
+    say(`Done. Cash ${money(s.cash)}.`, true);
+    closeSheet(); board();
+  });
+
+  function customsSheet() {
+    const e = s.encounter;
+    open(`${A.customs()}<div class="pad"><h2 id="sheet-title">Anything to declare?</h2><p>An officer waves you over to the scanner. ${s.load} units in your luggage. Strikes: ${s.strikes} of 3.</p><div class="choices">
+      <button class="main" data-act="solve" data-id="run">Bluff your way through<small>${pct(s.escape)} chance. If caught: lose everything you carry, a fifth of your cash, and take a strike.</small></button>
+      <button data-act="solve" data-id="dump">Abandon half on the carousel<small>They stop to search it. Heat down 15.</small></button>
+      <button data-act="solve" data-id="bribe" ${s.cash >= e.bribe ? '' : 'disabled'}>Slip the officer an envelope<small>${money(e.bribe)}${s.cash >= e.bribe ? ', no questions asked.' : ', more than you have.'}</small></button></div></div>`, true);
+  }
+
+  async function takeOff(flight) {
+    if (busy || !sel) return;
+    // Show the whole flight, also when it leaves the region on the map
+    if (place(sel).region !== place(s.at).region && view !== 'world') { view = 'world'; board(); }
+    const path = $('route'), ship = $('plane');
+    tone(SFX.plane);
+    document.querySelectorAll('main button, header button').forEach((b) => { b.disabled = true; });
+    const ms = calm.matches ? 0 : s.trips[sel][flight].days > 1 ? 1500 : 1000, t0 = performance.now(), len = path.getTotalLength();
+    (function step(t) {
+      if (!ms || !ship.isConnected) return;
+      const k = Math.max(0, Math.min(1, (t - t0) / ms)), q = path.getPointAtLength(len * k * k * (3 - 2 * k));
+      const d = len * k * k * (3 - 2 * k), a = path.getPointAtLength(Math.max(0, d - len / 100)), b = path.getPointAtLength(Math.min(len, d + len / 100));
+      ship.setAttribute('transform', `translate(${q.x} ${q.y}) scale(${ship.dataset.k}) rotate(${Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI})`);
+      if (k < 1) requestAnimationFrame(step);
+    })(t0);
+    // The server decides while the plane flies; show the result once both are done
+    const [ok] = await Promise.all([act(flight, sel), new Promise((r) => setTimeout(r, ms))]);
+    if (!ok) return render();
+    sel = null; view = null;
+    tone(s.encounter ? SFX.alarm : s.news ? SFX[s.news.tone] : []);
+    render(); scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' });
+    say(`Day ${s.day}, ${place(s.at).name}. ${s.news ? s.news.text : ''}`, true);
+  }
+
+  async function start() {
+    if (busy) return;
+    busy = true;
+    const out = await post(BOOT.urls.start);
+    busy = false;
+    if (!out) return;
+    s = saved = out.game; sel = view = null; closeSheet(); render(); scrollTo(0, 0);
+  }
+  const service = async (name) => { if (await act(name)) { tone(SFX.good); board(); } };
+  const ACTS = {
+    new: start,
+    resume() { s = saved; sel = view = null; render(); },
+    home() { s = null; closeSheet(); render(); },
+    spot(id) { if (!busy && id !== s.at) { sel = id; board(); } },
+    tab(id) { if (!busy) { view = id; sel = null; board(); } },
+    go: takeOff, buy: (id) => amount('buy', id), sell: (id) => amount('sell', id), repay: () => amount('repay'), borrow: () => amount('borrow'),
+    bags: () => service('bags'), papers: () => service('papers'), fixer: () => service('fixer'),
+    half: () => setAmount(Math.max(1, Math.floor(trade.max / 2))), max: () => setAmount(trade.max), close: closeSheet,
+    async solve(id) {
+      if (!await act('solve', id)) return;
+      tone(SFX[s.news.tone]); say(s.news.text, true);
+      closeSheet(); render();
+    },
+    mute() { mute = !mute; store.set(MUTE, mute); board(); },
+    menu() { open(`<div class="pad"><h2 id="sheet-title">Menu</h2><p>Your game is saved after every move. Retiring now ends the run with a net worth of ${money(s.worth)}.</p><div class="choices"><button data-act="close">Keep playing</button><button data-act="home">Save and go to the title</button><button class="main" data-act="leave">Retire and end this run</button></div></div>`); },
+    async leave() { if (await act('leave')) { render(); scrollTo(0, 0); } },
+  };
+  document.addEventListener('click', (ev) => { const b = ev.target.closest('[data-act]'); if (b && !b.disabled && ACTS[b.dataset.act]) ACTS[b.dataset.act](b.dataset.id); });
+  app.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const out = await post(BOOT.urls.name, { name: $('name').value.trim() });
+    if (out) { best = out.best; signed = true; ending(); }
+  });
+
+  self.BOOT_PLACES = R.places;
+  render();
+}
