@@ -57,10 +57,14 @@ Open http://localhost:8000. On your own computer, setup doesn't ask for the code
 ## Rules in short
 
 - **Countries** are each cheap for one of the goods and pay well for another. This is dealt at random every run, and so is where your crew works.
-- **Debt** grows 5% a day. Pay it wherever Mother Quill works. She is always in the United Kingdom.
+- **Debt** grows 5% a day. Pay it wherever Mother Quill works. She is always in your home country.
 - **Rumours** name a shortage or glut to come. About four in five are true.
 - **Heat** rises as you sell and raises the risk at customs. It fades 5 points a day.
 - **Flights** over 8,000 km take two days. A private charter costs far more but has a quarter of the risk.
+- **Home** is the country you choose at the start. The lender and the gun store are there. So is your stash, which nobody searches. Homes go from a one-bedroom apartment (40 packs) to a penthouse suite (500), and count for 75% of their price at the end.
+- **Debt early**: clear it all from anywhere for twice the amount. In person it costs face value.
+- **Couriers** cost a fee plus a ticket, and report a country's prices daily for three days.
+- **Police and rivals** can stop you while you carry drugs or a gun. Pay the police or give a rival everything, or fight. You survive 25% of fights, plus 30 points for armor and 10, 20 or 30 for your gun. Losing ends the run.
 - **Customs**: bluff, abandon half, or pay. Three strikes end the run.
 
 ## Code

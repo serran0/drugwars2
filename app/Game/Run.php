@@ -16,13 +16,19 @@ final class Run
     public function __construct(
         public array $state,
         private readonly Randomizer $dice = new Randomizer(new Secure),
-    ) {}
+    ) {
+        // Runs saved before homes, guns and couriers existed carry on with these
+        $this->state += [
+            'home' => Rules::HOME, 'flat' => 1, 'stash' => array_fill_keys(array_keys(Rules::GOODS), 0),
+            'gun' => null, 'armor' => false, 'couriers' => [],
+        ];
+    }
 
-    public static function start(Randomizer $dice = new Randomizer(new Secure)): self
+    public static function start(string $home = Rules::HOME, Randomizer $dice = new Randomizer(new Secure)): self
     {
         $none = array_fill_keys(array_keys(Rules::GOODS), 0);
         $run = new self([
-            'day' => 1, 'at' => Rules::HOME, 'cash' => Rules::CASH, 'debt' => Rules::DEBT, 'bags' => Rules::BAGS,
+            'day' => 1, 'at' => $home, 'home' => $home, 'cash' => Rules::CASH, 'debt' => Rules::DEBT, 'bags' => Rules::BAGS,
             'papers' => false, 'heat' => 0, 'strikes' => 0, 'cargo' => $none, 'paid' => $none,
             'traits' => [], 'crew' => [], 'drift' => [], 'prices' => [], 'seen' => [], 'rumours' => [], 'heard' => [],
             'tips' => [], 'news' => null, 'encounter' => null, 'over' => null,
@@ -50,8 +56,9 @@ final class Run
             [$cheap, $dear] = $this->dice->shuffleArray($goods);
             $this->state['traits'][$p] = ['cheap' => $cheap, 'dear' => $dear];
         }
-        $this->state['crew'][Rules::HOME] = 'lender';
-        $free = $this->dice->shuffleArray(array_values(array_diff(array_keys(Rules::PLACES), [Rules::HOME])));
+        $home = $this->state['home'];
+        $this->state['crew'][$home] = 'lender';
+        $free = $this->dice->shuffleArray(array_values(array_diff(array_keys(Rules::PLACES), [$home])));
         foreach (Rules::CREW as $who => $count) {
             foreach (array_splice($free, 0, $count) as $p) {
                 $this->state['crew'][$p] = $who;
@@ -80,6 +87,13 @@ final class Run
             'borrow' => $this->borrow($amount),
             'bags' => $this->buyLuggage(),
             'papers' => $this->buyPapers(),
+            'wire' => $this->wire(),
+            'courier' => $this->sendCourier((string) $id),
+            'stash' => $this->stash((string) $id, $amount),
+            'take' => $this->take((string) $id, $amount),
+            'home' => $this->moveUp(),
+            'gun' => $this->buyGun((string) $id),
+            'armor' => $this->buyArmor(),
             'fixer' => $this->payFixer(),
             default => false,
         };
@@ -97,6 +111,8 @@ final class Run
             'load' => $this->load(),
             'worth' => $this->worth(),
             'trips' => $this->trips(),
+            'wireCost' => $s['debt'] * Rules::WIRE,
+            'fight' => $this->fightOdds(),
             'escape' => $this->escapeOdds(),
             'borrowLimit' => $this->borrowLimit(),
             'fixerCost' => $this->fixerCost(),
@@ -164,7 +180,7 @@ final class Run
         $trips = [];
         foreach (Rules::PLACES as $p => $_) {
             if ($p !== $this->state['at']) {
-                $trips[$p] = ['fly' => $this->trip($p, 'fly'), 'charter' => $this->trip($p, 'charter')];
+                $trips[$p] = ['fly' => $this->trip($p, 'fly'), 'charter' => $this->trip($p, 'charter'), 'courier' => $this->trip($p, 'fly')['fare'] + Rules::COURIER_FEE];
             }
         }
 
@@ -191,10 +207,16 @@ final class Run
         $this->reprice();
         $s['at'] = $to;
         $s['news'] = null;
+        $this->couriersReport();
         $this->arrive();
         if ($this->roll() < $risk) {
             $bribe = max(150, (int) round(($s['cash'] + $this->cargoValue()) * 0.18));
             $s['encounter'] = ['type' => 'customs', 'bribe' => $bribe];
+        } elseif ($this->carrying() && $this->roll() < Rules::POLICE + $s['heat'] * Rules::POLICE_HEAT) {
+            $bribe = max(200, (int) round(($s['cash'] + $this->cargoValue()) * 0.15));
+            $s['encounter'] = ['type' => 'police', 'bribe' => $bribe];
+        } elseif ($this->carrying() && $this->roll() < Rules::RIVAL) {
+            $s['encounter'] = ['type' => 'rival'];
         } else {
             $this->chance();
         }
@@ -295,11 +317,85 @@ final class Run
         }
     }
 
+    // --- Fights ---
+
+    private function carrying(): bool
+    {
+        return $this->load() > 0 || $this->state['gun'] !== null;
+    }
+
+    public function fightOdds(): float
+    {
+        return Rules::FIGHT + ($this->state['armor'] ? Rules::ARMOR['odds'] : 0) + (Rules::GUNS[$this->state['gun']]['odds'] ?? 0);
+    }
+
+    /** Police take a fight or a bribe; a rival takes a fight or everything you carry */
+    private function standOff(string $choice): bool
+    {
+        $s = &$this->state;
+        ['type' => $type] = $e = $s['encounter'];
+        if ($choice === 'fight') {
+            $s['encounter'] = null;
+            if ($this->roll() >= $this->fightOdds()) {
+                $s['cash'] = 0;
+                $this->dropGoods();
+                $this->news('bad', 'You lose the fight.');
+                $this->finish('killed');
+            } elseif ($type === 'police') {
+                $this->warm(25);
+                $this->news('good', 'You fight your way out and keep everything. Every officer in town now has your description.');
+            } else {
+                $loot = $this->dice->getInt(300, 900) + (int) round($s['cash'] * 0.05);
+                $s['cash'] += $loot;
+                $this->news('good', 'They back off and leave '.$this->money($loot).' behind.');
+            }
+
+            return true;
+        }
+        if ($type === 'police' && $choice === 'bribe') {
+            $s['encounter'] = null;
+            if ($s['cash'] >= $e['bribe']) {
+                $s['cash'] -= $e['bribe'];
+                $this->news('bad', 'They take '.$this->money($e['bribe']).' and forget your face.');
+            } else {
+                // Always a way out alive, even when short of money
+                $s['cash'] = 0;
+                $this->halveGoods();
+                $this->news('bad', 'You come up short, so they take all your cash and half your drugs.');
+            }
+
+            return true;
+        }
+        if ($type === 'rival' && $choice === 'yield') {
+            $s['encounter'] = null;
+            $this->dropGoods();
+            $s['gun'] = null;
+            $this->news('bad', 'You hand over every pack and your gun. They tell you never to come back.');
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private function halveGoods(): void
+    {
+        $this->state['cargo'] = array_map(fn (int $n) => intdiv($n, 2), $this->state['cargo']);
+    }
+
+    private function dropGoods(): void
+    {
+        $this->state['cargo'] = $this->state['paid'] = array_fill_keys(array_keys(Rules::GOODS), 0);
+    }
+
     // --- Customs ---
 
     private function solve(string $choice): bool
     {
         $s = &$this->state;
+        if ($s['encounter']['type'] !== 'customs') {
+            return $this->standOff($choice);
+        }
         $bribe = $s['encounter']['bribe'];
         if (! in_array($choice, ['run', 'dump', 'bribe'], true) || ($choice === 'bribe' && $s['cash'] < $bribe)) {
             return false;
@@ -309,9 +405,7 @@ final class Run
             $s['cash'] -= $bribe;
             $this->news('bad', 'The officer pockets '.$this->money($bribe).' and stamps your passport.');
         } elseif ($choice === 'dump') {
-            foreach ($s['cargo'] as $g => $n) {
-                $s['cargo'][$g] = intdiv($n, 2);
-            }
+            $this->halveGoods();
             $this->warm(-15);
             $this->news('bad', 'You leave a bag going round the carousel. They surround it while you walk out.');
         } elseif ($this->roll() < $this->escapeOdds()) {
@@ -320,10 +414,11 @@ final class Run
         } else {
             $fine = (int) round($s['cash'] * 0.2);
             $s['cash'] -= $fine;
-            $s['cargo'] = $s['paid'] = array_fill_keys(array_keys(Rules::GOODS), 0);
+            $this->dropGoods();
+            $s['gun'] = null;
             $s['strikes']++;
             $this->warm(-30);
-            $this->news('bad', 'They open every bag. They take the goods and '.$this->money($fine).". Strike {$s['strikes']} of 3.");
+            $this->news('bad', 'They open every bag. They take the drugs, any gun and '.$this->money($fine).". Strike {$s['strikes']} of 3.");
             if ($s['strikes'] >= 3) {
                 $this->finish('jailed');
             }
@@ -392,11 +487,133 @@ final class Run
         return true;
     }
 
+    /** Clear the whole debt from anywhere, at a price */
+    private function wire(): bool
+    {
+        $cost = $this->state['debt'] * Rules::WIRE;
+        if ($cost < 1 || $this->state['cash'] < $cost) {
+            return false;
+        }
+        $this->state['cash'] -= $cost;
+        $this->state['debt'] = 0;
+
+        return true;
+    }
+
+    // --- Couriers ---
+
+    private function sendCourier(string $to): bool
+    {
+        $s = &$this->state;
+        if ($to === $s['at'] || ! isset(Rules::PLACES[$to]) || count($s['couriers']) >= Rules::COURIERS
+            || array_any($s['couriers'], fn (array $c) => $c['to'] === $to)) {
+            return false;
+        }
+        ['days' => $days, 'fare' => $fare] = $this->trip($to, 'fly');
+        $cost = $fare + Rules::COURIER_FEE;
+        if ($s['cash'] < $cost || $s['day'] + $days > Rules::DAYS) {
+            return false;
+        }
+        $s['cash'] -= $cost;
+        $due = $s['day'] + $days;
+        $s['couriers'][] = ['to' => $to, 'due' => $due, 'until' => $due + Rules::COURIER_STAY - 1];
+
+        return true;
+    }
+
+    private function couriersReport(): void
+    {
+        $s = &$this->state;
+        foreach ($s['couriers'] as $c) {
+            if ($s['day'] >= $c['due'] && $s['day'] <= $c['until']) {
+                $s['seen'][$c['to']] = ['day' => $s['day'], 'prices' => $s['prices'][$c['to']], 'courier' => true];
+            }
+        }
+        $s['couriers'] = array_values(array_filter($s['couriers'], fn (array $c) => $c['until'] > $s['day']));
+    }
+
+    // --- Home and the gun store ---
+
+    private function atHome(): bool
+    {
+        return $this->state['at'] === $this->state['home'];
+    }
+
+    private function stash(string $id, int $n): bool
+    {
+        $s = &$this->state;
+        $room = Rules::HOMES[$s['flat']]['stash'] - array_sum($s['stash']);
+        if (! $this->atHome() || $n < 1 || $n > ($s['cargo'][$id] ?? 0) || $n > $room) {
+            return false;
+        }
+        $s['cargo'][$id] -= $n;
+        $s['stash'][$id] += $n;
+        if ($s['cargo'][$id] === 0) {
+            $s['paid'][$id] = 0;
+        }
+
+        return true;
+    }
+
+    private function take(string $id, int $n): bool
+    {
+        if (! $this->atHome() || $n < 1 || $n > ($this->state['stash'][$id] ?? 0) || $n > $this->free()) {
+            return false;
+        }
+        $this->state['stash'][$id] -= $n;
+        // What it cost is forgotten in the stash; count it at a typical price
+        $this->stow($id, $n, Rules::GOODS[$id]['base']);
+
+        return true;
+    }
+
+    private function moveUp(): bool
+    {
+        $s = &$this->state;
+        $next = Rules::HOMES[$s['flat'] + 1] ?? null;
+        $cost = ($next['price'] ?? 0) - Rules::HOMES[$s['flat']]['price'];
+        if (! $this->atHome() || ! $next || $s['cash'] < $cost) {
+            return false;
+        }
+        $s['cash'] -= $cost;
+        $s['flat']++;
+
+        return true;
+    }
+
+    /** One gun at a time, and only a better one than you have */
+    private function buyGun(string $id): bool
+    {
+        $s = &$this->state;
+        $gun = Rules::GUNS[$id] ?? null;
+        if (! $this->atHome() || ! $gun || $s['cash'] < $gun['price'] || $gun['odds'] <= (Rules::GUNS[$s['gun']]['odds'] ?? 0)) {
+            return false;
+        }
+        $s['cash'] -= $gun['price'];
+        $s['gun'] = $id;
+
+        return true;
+    }
+
+    private function buyArmor(): bool
+    {
+        if (! $this->atHome() || $this->state['armor'] || $this->state['cash'] < Rules::ARMOR['price']) {
+            return false;
+        }
+        $this->state['cash'] -= Rules::ARMOR['price'];
+        $this->state['armor'] = true;
+
+        return true;
+    }
+
     private function finish(string $how): true
     {
         $score = $this->worth();
-        [$name, $text] = $how === 'jailed' ? Rules::JAILED
-            : array_slice(array_find(Rules::RANKS, fn (array $r) => $score >= $r[0]), 1);
+        [$name, $text] = match ($how) {
+            'jailed' => Rules::JAILED,
+            'killed' => Rules::KILLED,
+            default => array_slice(array_find(Rules::RANKS, fn (array $r) => $score >= $r[0]), 1),
+        };
         $this->state['over'] = ['how' => $how, 'score' => $score, 'day' => $this->state['day'], 'rank' => $name, 'text' => $text];
 
         return true;
@@ -414,16 +631,22 @@ final class Run
         return $this->state['bags'] - $this->load();
     }
 
-    /** Cash, plus half price for cargo, less the debt */
+    /** Cash, plus half price for drugs, plus the resale value of the home, less the debt */
     public function worth(): int
     {
-        return (int) round($this->state['cash'] + $this->cargoValue() * 0.5 - $this->state['debt']);
+        return (int) round($this->state['cash'] + ($this->cargoValue() + $this->valueOf($this->state['stash'])) * 0.5
+            + Rules::HOMES[$this->state['flat']]['price'] * Rules::RESALE - $this->state['debt']);
     }
 
     private function cargoValue(): int
     {
+        return $this->valueOf($this->state['cargo']);
+    }
+
+    private function valueOf(array $goods): int
+    {
         $sum = 0;
-        foreach ($this->state['cargo'] as $g => $n) {
+        foreach ($goods as $g => $n) {
             $sum += $n * ($this->state['prices'][$this->state['at']][$g] ?? Rules::GOODS[$g]['base']);
         }
 

@@ -17,6 +17,7 @@
 <script src="{{ asset('js/world.js') }}?v={{ filemtime(public_path('js/world.js')) }}"></script>
 <script src="{{ asset('js/art.js') }}?v={{ filemtime(public_path('js/art.js')) }}"></script>
 <script src="{{ asset('js/scenes.js') }}?v={{ filemtime(public_path('js/scenes.js')) }}"></script>
+<script src="{{ asset('js/homes.js') }}?v={{ filemtime(public_path('js/homes.js')) }}"></script>
 <script src="{{ asset('js/ui.js') }}?v={{ filemtime(public_path('js/ui.js')) }}"></script>
 </body>
 </html>

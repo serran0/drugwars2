@@ -94,6 +94,45 @@ final class Rules
     /** Luggage space => cost */
     public const array LUGGAGE = [70 => 2500, 110 => 12000, 160 => 45000];
 
+    /** Where you live. Moving up costs the difference; a home counts for RESALE of its price at the end. */
+    public const array HOMES = [
+        1 => ['name' => 'One-bedroom apartment', 'text' => 'Damp walls, a mattress and a bucket. It locks, mostly.', 'stash' => 40, 'price' => 0],
+        2 => ['name' => 'Two-bedroom apartment', 'text' => 'Working heating and a sofa nobody died on.', 'stash' => 100, 'price' => 15000],
+        3 => ['name' => 'Three-bedroom apartment', 'text' => 'Oak floors, good light and very discreet neighbours.', 'stash' => 220, 'price' => 60000],
+        4 => ['name' => 'Four-bedroom penthouse suite', 'text' => 'The top floor. The whole city is your night light.', 'stash' => 500, 'price' => 250000],
+    ];
+
+    public const float RESALE = 0.75;
+
+    /** Odds of surviving a fight: this, plus armor, plus the gun you carry */
+    public const float FIGHT = 0.25;
+
+    public const array ARMOR = ['name' => 'Body armor', 'price' => 3000, 'odds' => 0.3];
+
+    /** Weakest first. Sold in the home country only. */
+    public const array GUNS = [
+        'colt' => ['name' => 'Colt 1903', 'calibre' => '.32 ACP', 'price' => 900, 'odds' => 0.1],
+        'revolver' => ['name' => 'S&W Revolver', 'calibre' => '.38', 'price' => 2500, 'odds' => 0.2],
+        'staccato' => ['name' => 'Staccato HD Optics', 'calibre' => '9mm', 'price' => 6000, 'odds' => 0.3],
+    ];
+
+    /** Chance per trip while you carry drugs or a gun. Heat adds POLICE_HEAT per point. */
+    public const float POLICE = 0.06;
+
+    public const float POLICE_HEAT = 0.002;
+
+    public const float RIVAL = 0.04;
+
+    /** A courier costs this plus a scheduled ticket, and reports prices daily for STAY days */
+    public const int COURIER_FEE = 200;
+
+    public const int COURIER_STAY = 3;
+
+    public const int COURIERS = 5;
+
+    /** Paying off the debt without visiting the lender costs this many times the debt */
+    public const int WIRE = 2;
+
     /** Best first: [lowest score, name, text] */
     public const array RANKS = [
         [1000000, 'Untouchable', 'Your own runway, your own island, no forwarding address.'],
@@ -105,6 +144,8 @@ final class Rules
     ];
 
     public const array JAILED = ['Permanently detained', 'Three strikes. The only departures board you see now is on television.'];
+
+    public const array KILLED = ['Dead on arrival', 'You lost the fight. What you carried is gone; only your home and stash count.'];
 
     public static function distance(string $from, string $to): int
     {
@@ -125,6 +166,11 @@ final class Rules
 
         return [
             'days' => self::DAYS,
+            'homes' => array_values(self::HOMES),
+            'resale' => self::RESALE,
+            'guns' => $list(self::GUNS, ['name', 'calibre', 'price', 'odds']),
+            'armor' => self::ARMOR,
+            'courier' => ['fee' => self::COURIER_FEE, 'stay' => self::COURIER_STAY, 'max' => self::COURIERS],
             'papersCost' => self::PAPERS_COST,
             'goods' => $list(self::GOODS, ['name', 'unit', 'base', 'heat']),
             'places' => $list(self::PLACES, ['name', 'city', 'region']),

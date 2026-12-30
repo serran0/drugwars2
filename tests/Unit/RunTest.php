@@ -15,7 +15,7 @@ class RunTest extends TestCase
     {
         $dice = new Randomizer(new Mt19937($seed));
 
-        return new Run(array_replace(Run::start($dice)->state, $set), $dice);
+        return new Run(array_replace(Run::start(dice: $dice)->state, $set), $dice);
     }
 
     /** A sensible player: buys what is cheap here, flies to the nearest place where it is dear. */
@@ -25,7 +25,11 @@ class RunTest extends TestCase
         for ($i = 0; $i < 200 && ! $run->state['over']; $i++) {
             $s = $run->state;
             if ($s['encounter']) {
-                $run->act('solve', $s['cash'] >= $s['encounter']['bribe'] ? 'bribe' : 'dump');
+                $run->act('solve', match ($s['encounter']['type']) {
+                    'rival' => 'yield',
+                    'police' => 'bribe',
+                    default => $s['cash'] >= $s['encounter']['bribe'] ? 'bribe' : 'dump',
+                });
                 $this->assertSane($run);
 
                 continue;
@@ -154,6 +158,132 @@ class RunTest extends TestCase
         $late = $this->run_(4, ['day' => 29]);
         $this->assertFalse($late->act('fly', 'nz'), 'long haul takes two days');
         $this->assertTrue($late->act('fly', 'fr'));
+    }
+
+    public function test_the_home_country_is_chosen_and_has_the_lender(): void
+    {
+        $run = Run::start('jp', new Randomizer(new Mt19937(1)));
+        $this->assertSame(['jp', 'jp', 'lender'], [$run->state['at'], $run->state['home'], $run->state['crew']['jp']]);
+    }
+
+    public function test_the_stash_is_limited_and_only_open_at_home(): void
+    {
+        $run = $this->run_(1, ['bags' => 160, 'cash' => 400000]);
+        $run->state['cargo']['heroin'] = 50;
+        $this->assertFalse($run->act('stash', 'heroin', 41));
+        $this->assertTrue($run->act('stash', 'heroin', 40));
+        $this->assertFalse($run->act('stash', 'heroin', 1));
+        $this->assertTrue($run->act('home'));
+        $this->assertSame(385000, $run->state['cash']);
+        $this->assertTrue($run->act('stash', 'heroin', 10));
+        $this->assertTrue($run->act('take', 'heroin', 5));
+        $this->assertSame([5, 45], [$run->state['cargo']['heroin'], $run->state['stash']['heroin']]);
+        $this->assertTrue($run->act('home') && $run->act('home'));
+        $this->assertSame(150000, $run->state['cash'], 'moving up costs the difference');
+        $this->assertFalse($run->act('home'));
+        $run->state['at'] = 'fr';
+        $this->assertFalse($run->act('take', 'heroin', 1));
+        $this->assertFalse($run->act('gun', 'colt'));
+    }
+
+    public function test_wiring_the_debt_costs_double_from_anywhere(): void
+    {
+        $run = $this->run_(1, ['at' => 'fr', 'cash' => 9999]);
+        $this->assertFalse($run->act('wire'));
+        $run->state['cash'] = 10500;
+        $this->assertTrue($run->act('wire'));
+        $this->assertSame([500, 0], [$run->state['cash'], $run->state['debt']]);
+        $this->assertFalse($run->act('wire'));
+    }
+
+    public function test_a_courier_costs_fee_and_ticket_and_reports_true_prices(): void
+    {
+        $run = $this->run_(6);
+        $cost = 200 + $run->trip('fr', 'fly')['fare'];
+        $this->assertTrue($run->act('courier', 'fr'));
+        $this->assertSame(2000 - $cost, $run->state['cash']);
+        $this->assertFalse($run->act('courier', 'fr'), 'one per country');
+        $this->assertFalse($run->act('courier', 'gb'));
+        $this->assertArrayNotHasKey('fr', $run->state['seen']);
+        foreach (['de', 'nl', 'de', 'nl'] as $i => $to) {
+            $run->state['encounter'] = null;
+            $this->assertTrue($run->act('fly', $to));
+            if ($i < 3) {
+                $this->assertSame($run->state['day'], $run->state['seen']['fr']['day']);
+                $this->assertSame($run->state['prices']['fr'], $run->state['seen']['fr']['prices']);
+            }
+        }
+        $this->assertSame(4, $run->state['seen']['fr']['day']);
+        $this->assertSame([], $run->state['couriers']);
+    }
+
+    public function test_armor_and_guns_add_up(): void
+    {
+        $run = $this->run_(1, ['cash' => 50000]);
+        $this->assertEqualsWithDelta(0.25, $run->fightOdds(), 1e-9);
+        foreach (['colt' => 0.35, 'revolver' => 0.45, 'staccato' => 0.55] as $gun => $odds) {
+            $this->assertTrue($run->act('gun', $gun));
+            $this->assertEqualsWithDelta($odds, $run->fightOdds(), 1e-9);
+        }
+        $this->assertFalse($run->act('gun', 'colt'), 'no trading down');
+        $this->assertTrue($run->act('armor'));
+        $this->assertFalse($run->act('armor'));
+        $this->assertEqualsWithDelta(0.85, $run->fightOdds(), 1e-9);
+        $this->assertSame(50000 - 900 - 2500 - 6000 - 3000, $run->state['cash']);
+    }
+
+    public function test_fights_are_won_as_often_as_shown(): void
+    {
+        foreach (['police', 'rival'] as $type) {
+            $wins = 0;
+            for ($i = 0; $i < 1500; $i++) {
+                $run = $this->run_($i, ['armor' => true, 'gun' => 'colt', 'encounter' => ['type' => $type, 'bribe' => 1]]);
+                $run->act('solve', 'fight');
+                $wins += $run->state['over'] === null ? 1 : 0;
+                if ($run->state['over']) {
+                    $this->assertSame(['killed', 0], [$run->state['over']['how'], $run->state['cash']]);
+                }
+            }
+            $this->assertEqualsWithDelta(0.65, $wins / 1500, 0.05);
+        }
+    }
+
+    public function test_police_and_rivals_take_only_their_own_choices(): void
+    {
+        $run = $this->run_(1, ['gun' => 'colt', 'encounter' => ['type' => 'rival']]);
+        $run->state['cargo']['meth'] = 3;
+        foreach (['bribe', 'run', 'dump', 'x'] as $no) {
+            $this->assertFalse($run->act('solve', $no));
+        }
+        $this->assertTrue($run->act('solve', 'yield'));
+        $this->assertSame([0, null, 2000], [$run->free() - 40, $run->state['gun'], $run->state['cash']]);
+
+        $run = $this->run_(1, ['encounter' => ['type' => 'police', 'bribe' => 5000]]);
+        $run->state['cargo']['meth'] = 3;
+        $this->assertFalse($run->act('solve', 'yield'));
+        $this->assertTrue($run->act('solve', 'bribe'), 'short of money still gets you out alive');
+        $this->assertSame([0, 1], [$run->state['cash'], $run->load()]);
+    }
+
+    public function test_every_kind_of_stop_turns_up(): void
+    {
+        $seen = [];
+        for ($i = 0; $i < 300; $i++) {
+            $run = $this->run_($i);
+            $run->state['cargo']['heroin'] = 5;
+            $run->act('fly', 'fr');
+            $seen[$run->state['encounter']['type'] ?? 'none'] = true;
+        }
+        ksort($seen);
+        $this->assertSame(['customs', 'none', 'police', 'rival'], array_keys($seen));
+    }
+
+    public function test_a_run_saved_before_this_update_still_works(): void
+    {
+        $old = array_diff_key($this->run_(1)->state, array_flip(['home', 'flat', 'stash', 'gun', 'armor', 'couriers']));
+        $run = new Run($old);
+        $this->assertSame('gb', $run->view()['home']);
+        $this->assertTrue($run->act('fly', 'fr'));
     }
 
     public function test_the_browser_never_sees_the_secrets(): void

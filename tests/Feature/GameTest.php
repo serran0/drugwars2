@@ -57,6 +57,12 @@ class GameTest extends TestCase
         $this->assertDatabaseHas('games', ['name' => 'Åsa', 'score' => -3000, 'outcome' => 'left']);
     }
 
+    public function test_home_is_chosen_at_the_start(): void
+    {
+        $this->postJson('/game', ['home' => 'atlantis'])->assertStatus(422);
+        $this->postJson('/game', ['home' => 'jp'])->assertOk()->assertJsonPath('game.home', 'jp')->assertJsonPath('game.at', 'jp');
+    }
+
     public function test_players_cannot_reach_each_others_runs(): void
     {
         $this->postJson('/game');
