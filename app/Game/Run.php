@@ -291,12 +291,23 @@ final class Run
         $s['seen'][$s['at']] = ['day' => $s['day'], 'prices' => $s['prices'][$s['at']]];
         $s['tips'] = [];
         $same = fn (array $a, array $b) => [$a['place'], $a['good'], $a['start']] === [$b['place'], $b['good'], $b['start']];
+        // Only news worth flying for: you would land with at least one more day to sell
         $fresh = array_values(array_filter($s['rumours'], fn (array $r) => $r['place'] !== $s['at']
-            && ! array_any($s['heard'], fn (array $h) => $same($h, $r))));
+            && $this->canCatch($r, 1) && ! array_any($s['heard'], fn (array $h) => $same($h, $r))));
+        $s['heard'] = array_values(array_filter($s['heard'], fn (array $r) => $this->canCatch($r)));
         foreach (array_slice($this->dice->shuffleArray($fresh), 0, 2) as $tip) {
             unset($tip['real']); // the player never learns whether it is true
             $s['tips'][] = $s['heard'][] = $tip;
         }
+    }
+
+    /** Can the player still get there before it ends, with this many days to spare? */
+    private function canCatch(array $rumour, int $spare = 0): bool
+    {
+        $s = $this->state;
+        $lands = $s['day'] + ($rumour['place'] === $s['at'] ? 0 : $this->trip($rumour['place'], 'fly')['days']);
+
+        return $lands <= Rules::DAYS && $lands + $spare <= $rumour['end'];
     }
 
     private function chance(): void

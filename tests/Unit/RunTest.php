@@ -303,6 +303,34 @@ class RunTest extends TestCase
         }
     }
 
+    public function test_rumours_leave_time_to_get_there(): void
+    {
+        $tips = $visits = 0;
+        $tour = ['fr', 'eg', 'jp', 'us', 'de', 'br', 'gb'];
+        for ($i = 1; $i <= 150; $i++) {
+            $run = $this->run_($i);
+            for ($n = 0; $n < 30; $n++) {
+                $run->state['encounter'] = null;
+                if (! $run->act('fly', $tour[$n % 7])) {
+                    break;
+                }
+                $s = $run->state;
+                $lands = fn (array $r) => $s['day'] + ($r['place'] === $s['at'] ? 0 : $run->trip($r['place'], 'fly')['days']);
+                foreach ($s['tips'] as $r) {
+                    $this->assertLessThan($r['end'], $lands($r));
+                }
+                foreach ($s['heard'] as $r) {
+                    $this->assertLessThanOrEqual(min($r['end'], Rules::DAYS), $lands($r));
+                }
+                if ($s['day'] <= 25) {
+                    $visits++;
+                    $tips += count($s['tips']);
+                }
+            }
+        }
+        $this->assertGreaterThan(1.5, $tips / $visits, 'contacts should still have plenty to tell');
+    }
+
     public function test_the_browser_never_sees_the_secrets(): void
     {
         $view = $this->run_(5)->view();
