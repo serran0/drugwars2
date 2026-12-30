@@ -166,7 +166,7 @@
 
   function services() {
     const kind = s.crew[s.at];
-    if (kind === 'lender') return `<div class="row" style="margin:0"><button id="repay" data-act="repay" ${s.debt && s.cash ? '' : 'disabled'}>${s.debt ? 'Pay the debt' : 'Debt cleared'}</button><button id="borrow" data-act="borrow" ${s.borrowLimit ? '' : 'disabled'}>Borrow more</button></div>`;
+    if (kind === 'lender') return `<div class="row" style="margin:0">${s.debt ? `<button id="repay" data-act="repay" ${s.cash ? '' : 'disabled'}>Pay the debt</button>` : ''}<button id="borrow" data-act="borrow" ${s.borrowLimit ? '' : 'disabled'}>Borrow more</button></div>`;
     if (kind === 'bags') { const b = s.nextBags; return `<div><button id="bags" data-act="bags" ${b && s.cash >= b.cost ? '' : 'disabled'}>${b ? `Get luggage for ${b.size}: ${money(b.cost)}` : 'Your luggage can’t get any bigger'}</button></div>`; }
     if (kind === 'papers') return `<div><button id="papers" data-act="papers" ${!s.papers && s.cash >= R.papersCost ? '' : 'disabled'}>${s.papers ? 'You carry first-rate papers' : `Buy forged papers for ${money(R.papersCost)}: bluff better`}</button></div>`;
     if (kind === 'fixer') { const c = s.fixerCost; return `<div><button id="fixer" data-act="fixer" ${s.heat >= 1 && s.cash >= c ? '' : 'disabled'}>${s.heat >= 1 ? `Lose some paperwork for ${money(c)}: heat down 50` : 'No heat to lose'}</button></div>`; }
@@ -257,7 +257,7 @@
     const spec = {
       buy: () => ({ title: `Buy ${g.name}`, max: maxBuy(id), sum: (n) => ['Cost', money(n * price)], note: () => `${money(price)} per pack of ${g.unit}. ${free()} free in your luggage.` }),
       sell: () => ({ title: `Sell ${g.name}`, max: maxSell(id), sum: (n) => { const d = n * (price - s.paid[id]); return [d >= 0 ? 'Profit' : 'Loss', `${money(Math.abs(d))} on ${money(n * price)}`]; }, note: (n) => `${money(price)} each, paid ${money(s.paid[id])}. Heat up ${(g.heat * n).toFixed(1)}.` }),
-      repay: () => ({ title: 'Pay the debt', max: Math.min(s.cash, s.debt), sum: (n) => ['Still owed', money(s.debt - n)], note: () => `You have ${money(s.cash)}.` }),
+      repay: () => ({ title: 'Pay the debt', max: Math.min(s.cash, s.debt), sum: (n) => ['Still owed', money(s.debt - n)], note: () => `You have ${money(s.cash)}${s.cash < s.debt ? `, not enough to clear all ${money(s.debt)}` : ''}.` }),
       stash: () => ({ title: `Store ${g.name}`, max: Math.min(s.cargo[id], flat().stash - stashed()), sum: (n) => ['In stash after', String(s.stash[id] + n)], note: () => `${flat().stash - stashed()} packs of room at home.` }),
       take: () => ({ title: `Take ${g.name}`, max: Math.min(s.stash[id], free()), sum: (n) => ['Left in stash', String(s.stash[id] - n)], note: () => `${free()} free in your luggage.` }),
       borrow: () => ({ title: 'Borrow more', max: s.borrowLimit, sum: (n) => ['New debt', money(s.debt + n)], note: () => 'Mother Quill lends until you owe $15,000. It all grows 5% a day.' }),
@@ -286,7 +286,8 @@
     $('confirm').disabled = true;
     if (!await act(kind, id, n)) { if ($('confirm')) $('confirm').disabled = false; return; }
     tone(kind === 'sell' || kind === 'borrow' ? SFX.sell : SFX.buy);
-    say(`Done. Cash ${money(s.cash)}.`, true);
+    if (kind === 'repay') say(s.debt ? `Paid. You still owe ${money(s.debt)}.` : 'Debt cleared. You owe nothing.');
+    else say(`Done. Cash ${money(s.cash)}.`, true);
     closeSheet(); board();
   });
 
@@ -351,7 +352,7 @@
   const service = async (name, id) => { if (await act(name, id)) { tone(SFX.good); board(); } };
   const ACTS = {
     new: chooseHome, begin: start, stash: (id) => amount('stash', id), take: (id) => amount('take', id),
-    gun: (id) => service('gun', id), armor: () => service('armor'), moveup: () => service('home'), wire: () => service('wire'), courier: (id) => service('courier', id),
+    gun: (id) => service('gun', id), armor: () => service('armor'), moveup: () => service('home'), async wire() { await service('wire'); if (!s.debt) say('Debt cleared. You owe nothing.'); }, courier: (id) => service('courier', id),
     resume() { s = saved; sel = view = null; render(); },
     home() { s = null; closeSheet(); render(); },
     spot(id) { if (!busy && id !== s.at) { sel = id; board(); } },
