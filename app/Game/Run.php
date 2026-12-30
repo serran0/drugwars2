@@ -108,6 +108,7 @@ final class Run
         return array_diff_key($s, array_flip(['drift', 'rumours', 'prices'])) + [
             'prices' => $s['prices'][$s['at']],
             'events' => array_combine(array_keys(Rules::GOODS), array_map($event, array_keys(Rules::GOODS))),
+            'known' => $this->knownEvents(),
             'load' => $this->load(),
             'worth' => $this->worth(),
             'trips' => $this->trips(),
@@ -264,6 +265,25 @@ final class Run
 
         return array_find($this->state['rumours'], fn (array $r) => $r['real'] && $r['place'] === $place
             && $r['good'] === $good && $r['start'] <= $day && $day <= $r['end']);
+    }
+
+    /** Shortages and gluts the player can see today: where they are, and where a courier reported from */
+    private function knownEvents(): array
+    {
+        $s = $this->state;
+        $known = [];
+        foreach ($s['seen'] as $p => $seen) {
+            if ($p !== $s['at'] && ! ($seen['day'] === $s['day'] && ($seen['courier'] ?? false))) {
+                continue;
+            }
+            foreach (Rules::GOODS as $g => $_) {
+                if ($event = $this->event($p, $g)) {
+                    $known[$p][$g] = $event['kind'];
+                }
+            }
+        }
+
+        return $known;
     }
 
     private function reprice(): void

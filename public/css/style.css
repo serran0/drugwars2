@@ -87,7 +87,9 @@ main { max-width: 1280px; margin: auto; padding: 16px; display: grid; gap: 16px;
 .spot text { font: 700 15px Overpass, sans-serif; fill: var(--ink); paint-order: stroke; stroke: #fdf4dc; stroke-width: 4px; stroke-linejoin: round; }
 .spot .dot { fill: var(--ink); stroke: #fdf4dc; stroke-width: 2; } .spot.sel .dot { fill: var(--red); }
 .key { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; color: var(--mist); }
-.key i { width: 16px; height: 16px; border-radius: 5px; } .key .hi { margin-left: 10px; }
+.key { gap: 6px 14px; } .key span { display: inline-flex; align-items: center; gap: 6px; } .key i { width: 16px; height: 16px; border-radius: 5px; }
+.now { width: 16px; height: 16px; flex: none; } .now circle { fill: #fff; stroke: var(--ink); stroke-width: 1.4; } .now.short path { fill: #c22d14; } .now.glut path { fill: #1f7a4d; }
+.chip .tr i { position: relative; } .chip .now { position: absolute; top: -7px; right: -6px; }
 .lo { background: #2f6b4d; } .hi { background: #b3402b; }
 .chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .chip { position: relative; text-align: left; padding: 9px; line-height: 1.25; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 6px; align-items: center; }

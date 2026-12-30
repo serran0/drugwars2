@@ -331,6 +331,19 @@ class RunTest extends TestCase
         $this->assertGreaterThan(1.5, $tips / $visits, 'contacts should still have plenty to tell');
     }
 
+    public function test_shortages_show_only_where_the_player_has_eyes(): void
+    {
+        $event = fn (string $p, string $g, string $kind, bool $real = true) => ['place' => $p, 'good' => $g, 'kind' => $kind, 'start' => 1, 'end' => 5, 'real' => $real];
+        $run = $this->run_(1, ['rumours' => [
+            $event('gb', 'meth', 'short'), $event('gb', 'oxy', 'glut', false), $event('fr', 'heroin', 'glut'), $event('de', 'heroin', 'short'), $event('jp', 'amph', 'short'),
+        ]]);
+        $run->state['seen']['fr'] = ['day' => 1, 'prices' => [], 'courier' => true];
+        $run->state['seen']['de'] = ['day' => 1, 'prices' => []];
+        $this->assertSame(['gb' => ['meth' => 'short'], 'fr' => ['heroin' => 'glut']], $run->view()['known']);
+        $run->state['day'] = 2;
+        $this->assertSame(['gb' => ['meth' => 'short']], $run->view()['known'], 'an old report says nothing about today');
+    }
+
     public function test_the_browser_never_sees_the_secrets(): void
     {
         $view = $this->run_(5)->view();

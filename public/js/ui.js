@@ -194,18 +194,24 @@
   }
 
   const tabs = () => `<div class="tabs" role="group" aria-label="Map region">${Object.entries(REGIONS).map(([k, v]) => `<button id="tab-${k}" data-act="tab" data-id="${k}" aria-pressed="${view === k}">${v}</button>`).join('')}</div>`;
+  // A shortage or glut that is on right now, if you can see it: 'short', 'glut' or undefined
+  const now = (id, g) => (s.known[id] || {})[g];
+  const nowText = (id, g) => ({ short: ' (shortage now)', glut: ' (glut now)' })[now(id, g)] || '';
+  const mark = (kind) => `<svg class="now ${kind}" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7.2"/><path d="${kind === 'short' ? 'M8 3.6L12 10.6L4 10.6Z' : 'M8 12.4L4 5.4L12 5.4Z'}"/></svg>`;
+  const arrow = (id, g) => (now(id, g) ? mark(now(id, g)) : '');
+
   const chips = () => view === 'world' ? '' : `<div class="chips">${R.places.filter((x) => x.region === view).map((x) => {
     const t = s.traits[x.id], job = JOB[s.crew[x.id]], here = x.id === s.at;
-    return `<button id="spot-${x.id}" class="chip" data-act="spot" data-id="${x.id}" aria-pressed="${x.id === sel}" ${here ? 'disabled' : ''}><b>${x.name}</b><span class="hidden">, cheap ${good(t.cheap).name}, dear ${good(t.dear).name}</span><span class="tr" aria-hidden="true"><i class="lo">${A.goodIcon(t.cheap)}</i><i class="hi">${A.goodIcon(t.dear)}</i></span><small>${here ? 'You are here' : (x.id === s.home ? 'Home' : '') || (s.couriers.some((k) => k.to === x.id) ? 'Courier out' : '') || job || x.city}</small></button>`;
+    return `<button id="spot-${x.id}" class="chip" data-act="spot" data-id="${x.id}" aria-pressed="${x.id === sel}" ${here ? 'disabled' : ''}><b>${x.name}</b><span class="hidden">, usually cheap for ${good(t.cheap).name}${nowText(x.id, t.cheap)}, usually pays well for ${good(t.dear).name}${nowText(x.id, t.dear)}</span><span class="tr" aria-hidden="true"><i class="lo">${A.goodIcon(t.cheap)}${arrow(x.id, t.cheap)}</i><i class="hi">${A.goodIcon(t.dear)}${arrow(x.id, t.dear)}</i></span><small>${here ? 'You are here' : (x.id === s.home ? 'Home' : '') || (s.couriers.some((k) => k.to === x.id) ? 'Courier out' : '') || job || x.city}</small></button>`;
   }).join('')}</div>`;
 
   function trip() {
     if (s.day >= R.days) return `<div class="pad trip"><p>This is the last day. Sell what you can: goods you still carry count for only half price.</p><button class="main" id="leave" data-act="leave">Retire</button></div>`;
-    const key = '<p class="key"><i class="lo"></i> cheap here <i class="hi"></i> pays well here</p>';
+    const key = `<p class="key"><span><i class="lo"></i> usually cheap</span><span><i class="hi"></i> usually pays well</span><span>${mark('short')} shortage now</span><span>${mark('glut')} glut now</span></p>`;
     if (!sel) return `<div class="pad trip">${view === 'world' ? '<p>Pick a country on the map, or a region above.</p>' : key + chips()}</div>`;
     const seen = s.seen[sel], t = s.traits[sel], job = JOB[s.crew[sel]];
     const way = (f) => { const w = s.trips[sel][f.id], late = s.day + w.days > R.days, poor = w.fare > s.cash; return `<button class="${f.id === 'fly' ? 'main' : 'sand'}" id="go-${f.id}" data-act="go" data-id="${f.id}" ${late || (poor && f.id === 'charter') ? 'disabled' : ''}>${f.name}, ${money(w.fare)}<small>${late ? 'Too far for the days left' : `${w.days} day${w.days > 1 ? 's' : ''}, ${s.load ? pct(w.risk) + ' customs risk' : 'nothing to find'}${poor && f.id === 'fly' ? '. Shortfall goes on the debt' : ''}`}</small></button>`; };
-    return `<div class="pad trip"><h3>${place(sel).city}, ${place(sel).name}</h3><p>Cheap for ${good(t.cheap).name}, pays well for ${good(t.dear).name}.${job ? ` ${CREW[s.crew[sel]][0]} works here (${job.toLowerCase()}).` : ''}</p>
+    return `<div class="pad trip"><h3>${place(sel).city}, ${place(sel).name}</h3><p>Usually cheap for ${good(t.cheap).name}, usually pays well for ${good(t.dear).name}.${Object.entries(s.known[sel] || {}).map(([g, k]) => ` <b>${good(g).name}: ${k === 'short' ? 'shortage' : 'glut'} right now.</b>`).join('')}${job ? ` ${CREW[s.crew[sel]][0]} works here (${job.toLowerCase()}).` : ''}</p>
       <div class="ways">${R.flights.map(way).join('')}</div>${courierButton(sel)}
       ${seen ? `<p>${seen.courier ? `Your courier’s prices from day ${seen.day}:` : `Prices on day ${seen.day}, when you were last there:`}</p><div class="last">${R.goods.map((g) => `<div>${A.goodIcon(g.id)}<span class="num">${seen.prices[g.id] ? money(seen.prices[g.id]) : 'none'}</span></div>`).join('')}</div>` : ''}
       ${chips()}</div>`;

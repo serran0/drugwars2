@@ -56,7 +56,7 @@ Open http://localhost:8000. On your own computer, setup doesn't ask for the code
 
 ## Rules in short
 
-- **Countries** are each cheap for one of the goods and pay well for another. This is dealt at random every run, and so is where your crew works.
+- **Countries** are each usually cheap for one of the goods and usually pay well for another. A shortage or glut can turn that around for a few days. This is dealt at random every run, and so is where your crew works.
 - **Debt** grows 5% a day. Pay it wherever Mother Quill works. She is always in your home country.
 - **Rumours** name a shortage or glut to come. About four in five are true.
 - **Heat** rises as you sell and raises the risk at customs. It fades 5 points a day.
