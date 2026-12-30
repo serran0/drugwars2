@@ -33,8 +33,8 @@ if (require $root.'/bootstrap/configured.php') {
 
 // --- Can this server run it? ---
 $problems = [];
-if (PHP_VERSION_ID < 80400) {
-    $problems[] = 'PHP 8.4 or later is needed. This server runs '.PHP_VERSION.'.';
+if (PHP_VERSION_ID < 80401) {
+    $problems[] = 'PHP 8.4.1 or later is needed. This server runs '.PHP_VERSION.'.';
 }
 if (! extension_loaded('pdo_mysql')) {
     $problems[] = 'The PHP extension <code>pdo_mysql</code> is not enabled.';
