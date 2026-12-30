@@ -26,6 +26,10 @@ php artisan key:generate --force
 php artisan migrate --force
 ```
 
+Setup saves `.env` so that only the web server's user and group can read it. Run artisan as that user, for example `sudo -u www-data php artisan optimize`.
+
+On Apache, turn on `mod_rewrite` and set `AllowOverride All` for the `public` folder, so that `public/.htaccess` is used. The game also works without it, through `index.php`.
+
 ## Deploy an update
 
 ```bash

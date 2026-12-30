@@ -45,13 +45,24 @@
     clearTimeout(sayTimer);
     if (!quiet) sayTimer = setTimeout(() => { box.textContent = ''; }, 5000);
   }
+  const send = (path, data) => fetch(path, {
+    method: 'POST', credentials: 'same-origin', body: JSON.stringify(data || {}),
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content },
+  });
+  const isJson = (res) => (res.headers.get('Content-Type') || '').includes('json');
+  let direct = false; // true once we know the web server doesn't rewrite /game to index.php
   async function post(url, data) {
     try {
-      const res = await fetch(url, {
-        method: 'POST', credentials: 'same-origin', body: JSON.stringify(data || {}),
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content },
-      });
+      // Only the path, so the page's own http or https and host always apply
+      const path = new URL(url, location.href).pathname;
+      const viaIndex = path.replace(/\/(?:index\.php\/)?(game(?:\/\w+)?)$/, '/index.php/$1');
+      let res = await send(direct ? viaIndex : path, data);
+      if (!direct && [404, 405].includes(res.status) && !isJson(res)) {
+        res = await send(viaIndex, data);
+        direct = isJson(res);
+      }
       if (res.status === 419) { location.reload(); return null; } // the page is too old: the game is safe on the server
+      if (!isJson(res)) { say(`The web server answered with error ${res.status} instead of the game. Check its site configuration.`); return null; }
       const out = await res.json();
       if (res.ok) return out;
       say(res.status === 429 ? 'Slow down a little, then try again.' : out.message || 'The server had a problem. Try again.');
