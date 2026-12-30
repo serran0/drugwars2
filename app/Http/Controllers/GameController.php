@@ -31,12 +31,17 @@ class GameController extends Controller
 
     public function start(Request $request): JsonResponse
     {
-        $home = $request->validate(['home' => ['nullable', 'string', Rule::in(array_keys(Rules::PLACES))]])['home'] ?? Rules::HOME;
+        $choice = $request->validate([
+            'home' => ['nullable', 'string', Rule::in(array_keys(Rules::PLACES))],
+            'days' => ['nullable', 'integer', Rule::in(array_keys(Rules::PLANS))],
+        ]);
+        $home = $choice['home'] ?? Rules::HOME;
+        $days = (int) ($choice['days'] ?? 30);
         $player = $this->player($request);
-        $game = DB::transaction(function () use ($player, $home) {
+        $game = DB::transaction(function () use ($player, $home, $days) {
             Game::of($player)->whereNull('finished_at')->delete(); // one run at a time
 
-            return Game::create(['player' => $player, 'state' => Run::start($home)->state, 'rev' => 1, 'day' => 1]);
+            return Game::create(['player' => $player, 'plan' => $days, 'state' => Run::start($home, $days)->state, 'rev' => 1, 'day' => 1]);
         });
 
         return response()->json(['game' => $this->present($game)]);

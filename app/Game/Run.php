@@ -19,16 +19,16 @@ final class Run
     ) {
         // Runs saved before homes, guns and couriers existed carry on with these
         $this->state += [
-            'home' => Rules::HOME, 'flat' => 1, 'stash' => array_fill_keys(array_keys(Rules::GOODS), 0),
+            'days' => 30, 'home' => Rules::HOME, 'flat' => 1, 'stash' => array_fill_keys(array_keys(Rules::GOODS), 0),
             'gun' => null, 'armor' => false, 'couriers' => [],
         ];
     }
 
-    public static function start(string $home = Rules::HOME, Randomizer $dice = new Randomizer(new Secure)): self
+    public static function start(string $home = Rules::HOME, int $days = 30, Randomizer $dice = new Randomizer(new Secure)): self
     {
         $none = array_fill_keys(array_keys(Rules::GOODS), 0);
         $run = new self([
-            'day' => 1, 'at' => $home, 'home' => $home, 'cash' => Rules::CASH, 'debt' => Rules::DEBT, 'bags' => Rules::BAGS,
+            'day' => 1, 'days' => $days, 'at' => $home, 'home' => $home, 'cash' => Rules::CASH, 'debt' => Rules::DEBT, 'bags' => Rules::BAGS,
             'papers' => false, 'heat' => 0, 'strikes' => 0, 'cargo' => $none, 'paid' => $none,
             'traits' => [], 'crew' => [], 'drift' => [], 'prices' => [], 'seen' => [], 'rumours' => [], 'heard' => [],
             'tips' => [], 'news' => null, 'encounter' => null, 'over' => null,
@@ -195,7 +195,7 @@ final class Run
             return false;
         }
         ['days' => $days, 'fare' => $fare, 'risk' => $risk] = $this->trip($to, $flight);
-        if ($s['day'] + $days > Rules::DAYS || ($flight === 'charter' && $s['cash'] < $fare)) {
+        if ($s['days'] < $s['day'] + $days || ($flight === 'charter' && $s['cash'] < $fare)) {
             return false;
         }
         // Nobody gets stranded: what you can't pay for a scheduled seat goes on the debt
@@ -327,7 +327,7 @@ final class Run
         $s = $this->state;
         $lands = $s['day'] + ($rumour['place'] === $s['at'] ? 0 : $this->trip($rumour['place'], 'fly')['days']);
 
-        return $lands <= Rules::DAYS && $lands + $spare <= $rumour['end'];
+        return $lands <= $s['days'] && $lands + $spare <= $rumour['end'];
     }
 
     private function chance(): void
@@ -547,7 +547,7 @@ final class Run
         }
         ['days' => $days, 'fare' => $fare] = $this->trip($to, 'fly');
         $cost = $fare + Rules::COURIER_FEE;
-        if ($s['cash'] < $cost || $s['day'] + $days > Rules::DAYS) {
+        if ($s['cash'] < $cost || $s['days'] < $s['day'] + $days) {
             return false;
         }
         $s['cash'] -= $cost;
@@ -608,7 +608,7 @@ final class Run
         $s = &$this->state;
         $next = Rules::HOMES[$s['flat'] + 1] ?? null;
         $cost = ($next['price'] ?? 0) - Rules::HOMES[$s['flat']]['price'];
-        if (! $this->atHome() || ! $next || $s['cash'] < $cost) {
+        if (! $this->atHome() || ! Rules::PLANS[$s['days']]['property'] || ! $next || $s['cash'] < $cost) {
             return false;
         }
         $s['cash'] -= $cost;
@@ -644,13 +644,13 @@ final class Run
 
     private function finish(string $how): true
     {
-        $score = $this->worth();
+        $score = $this->worth($how);
         [$name, $text] = match ($how) {
             'jailed' => Rules::JAILED,
             'killed' => Rules::KILLED,
-            default => array_slice(array_find(Rules::RANKS, fn (array $r) => $score >= $r[0]), 1),
+            default => array_slice(array_find(Rules::RANKS, fn (array $r) => $score >= $r[0] * Rules::PLANS[$this->state['days']]['rankScale']), 1),
         };
-        $this->state['over'] = ['how' => $how, 'score' => $score, 'day' => $this->state['day'], 'rank' => $name, 'text' => $text];
+        $this->state['over'] = ['how' => $how, 'score' => $score, 'day' => $this->state['day'], 'rank' => $name, 'text' => $text, 'homeValue' => $this->homeValue($how)];
 
         return true;
     }
@@ -667,11 +667,19 @@ final class Run
         return $this->state['bags'] - $this->load();
     }
 
-    /** Cash, plus half price for drugs, plus the resale value of the home, less the debt */
-    public function worth(): int
+    /** What the home adds to the score: all it cost if you get out of a run with property, else a forced sale */
+    private function homeValue(string $how): int
+    {
+        $rate = $how === 'left' && Rules::PLANS[$this->state['days']]['property'] ? 1 : Rules::RESALE;
+
+        return (int) round(Rules::HOMES[$this->state['flat']]['price'] * $rate);
+    }
+
+    /** Cash, plus half price for drugs, plus the home, less the debt */
+    public function worth(string $how = 'left'): int
     {
         return (int) round($this->state['cash'] + ($this->cargoValue() + $this->valueOf($this->state['stash'])) * 0.5
-            + Rules::HOMES[$this->state['flat']]['price'] * Rules::RESALE - $this->state['debt']);
+            + $this->homeValue($how) - $this->state['debt']);
     }
 
     private function cargoValue(): int

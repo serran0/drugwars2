@@ -52,7 +52,7 @@ class GameTest extends TestCase
         $this->postJson('/game');
         $this->act('leave')->assertOk()->assertJsonPath('game.over.score', -3000);
         $this->postJson('/game/name', ['name' => '<b>x</b>'])->assertStatus(422);
-        $this->postJson('/game/name', ['name' => 'Åsa'])->assertOk()->assertJsonPath('best.0.name', 'Åsa');
+        $this->postJson('/game/name', ['name' => 'Åsa'])->assertOk()->assertJsonPath('best.30.0.name', 'Åsa')->assertJsonPath('best.90', []);
         $this->postJson('/game/name', ['name' => 'Someone'])->assertStatus(409);
         $this->assertDatabaseHas('games', ['name' => 'Åsa', 'score' => -3000, 'outcome' => 'left']);
     }
@@ -61,6 +61,15 @@ class GameTest extends TestCase
     {
         $this->postJson('/game', ['home' => 'atlantis'])->assertStatus(422);
         $this->postJson('/game', ['home' => 'jp'])->assertOk()->assertJsonPath('game.home', 'jp')->assertJsonPath('game.at', 'jp');
+    }
+
+    public function test_each_run_length_has_its_own_high_scores(): void
+    {
+        $this->postJson('/game', ['days' => 60])->assertStatus(422);
+        $this->postJson('/game', ['days' => 90])->assertOk()->assertJsonPath('game.days', 90);
+        $this->act('leave')->assertOk()->assertJsonCount(1, 'best.90')->assertJsonCount(0, 'best.30');
+        $this->postJson('/game')->assertOk()->assertJsonPath('game.days', 30);
+        $this->act('leave')->assertOk()->assertJsonCount(1, 'best.90')->assertJsonCount(1, 'best.30');
     }
 
     public function test_players_cannot_reach_each_others_runs(): void

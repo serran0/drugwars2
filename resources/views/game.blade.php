@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Redeye</title>
-<meta name="description" content="Smuggle, trade and slip through customs in 30 countries over 30 days.">
+<meta name="description" content="Smuggle, trade and slip through customs in 30 countries over 30 or 90 days.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@500;600;700;900&display=swap">

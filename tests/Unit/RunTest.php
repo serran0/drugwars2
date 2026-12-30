@@ -5,6 +5,7 @@ namespace Tests\Unit;
 use App\Game\Rules;
 use App\Game\Run;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
@@ -19,10 +20,10 @@ class RunTest extends TestCase
     }
 
     /** A sensible player: buys what is cheap here, flies to the nearest place where it is dear. */
-    private function play(int $seed): Run
+    private function play(int $seed, int $days = 30): Run
     {
-        $run = $this->run_($seed);
-        for ($i = 0; $i < 200 && ! $run->state['over']; $i++) {
+        $run = $this->run_($seed, ['days' => $days]);
+        for ($i = 0; $i < 400 && ! $run->state['over']; $i++) {
             $s = $run->state;
             if ($s['encounter']) {
                 $run->act('solve', match ($s['encounter']['type']) {
@@ -36,14 +37,17 @@ class RunTest extends TestCase
             }
             $price = $s['prices'][$s['at']];
             foreach (Rules::GOODS as $g => $good) {
-                if ($price[$g] && $s['cargo'][$g] && ($s['day'] >= 29 || $price[$g] > $good['base'])) {
+                if ($price[$g] && $s['cargo'][$g] && ($s['day'] >= $days - 1 || $price[$g] > $good['base'])) {
                     $run->act('sell', $g, $s['cargo'][$g]);
                 }
             }
             $run->act('repay', null, min($run->state['cash'], $run->state['debt']) * (int) ($run->state['cash'] > 2 * $run->state['debt']));
             $run->act('bags');
+            if ($run->state['cash'] > 2 * (Rules::HOMES[$run->state['flat'] + 1]['price'] ?? PHP_INT_MAX)) {
+                $run->act('home');
+            }
             $run->act('fixer');
-            if ($run->state['day'] >= 29) {
+            if ($run->state['day'] >= $days - 1) {
                 $run->act('leave');
                 break;
             }
@@ -77,21 +81,23 @@ class RunTest extends TestCase
         $this->assertGreaterThanOrEqual(0, $s['debt']);
         $this->assertGreaterThanOrEqual(0, min($s['cargo']));
         $this->assertGreaterThanOrEqual(0, $run->free());
-        $this->assertLessThanOrEqual(Rules::DAYS, $s['day']);
+        $this->assertLessThanOrEqual($s['days'], $s['day']);
         $this->assertTrue($s['heat'] >= 0 && $s['heat'] <= 100);
     }
 
-    public function test_hundreds_of_full_runs_stay_sane_and_end(): void
+    #[TestWith([30])]
+    #[TestWith([90])]
+    public function test_hundreds_of_full_runs_stay_sane_and_end(int $days): void
     {
         $scores = [];
         for ($i = 1; $i <= 300; $i++) {
-            $run = $this->play($i);
+            $run = $this->play($i, $days);
             $this->assertNotNull($run->state['over']);
             $scores[] = $run->state['over']['score'];
         }
         sort($scores);
         if (getenv('SHOW_SCORES')) {
-            fwrite(STDERR, "\nscores p10/p50/p90/max: {$scores[30]} {$scores[150]} {$scores[270]} {$scores[299]}\n");
+            fwrite(STDERR, "\n$days days, scores p10/p50/p90/max: {$scores[30]} {$scores[150]} {$scores[270]} {$scores[299]}\n");
         }
     }
 
@@ -162,13 +168,13 @@ class RunTest extends TestCase
 
     public function test_the_home_country_is_chosen_and_has_the_lender(): void
     {
-        $run = Run::start('jp', new Randomizer(new Mt19937(1)));
+        $run = Run::start('jp', dice: new Randomizer(new Mt19937(1)));
         $this->assertSame(['jp', 'jp', 'lender'], [$run->state['at'], $run->state['home'], $run->state['crew']['jp']]);
     }
 
     public function test_the_stash_is_limited_and_only_open_at_home(): void
     {
-        $run = $this->run_(1, ['bags' => 160, 'cash' => 400000]);
+        $run = $this->run_(1, ['days' => 90, 'bags' => 160, 'cash' => 400000]);
         $run->state['cargo']['heroin'] = 50;
         $this->assertFalse($run->act('stash', 'heroin', 41));
         $this->assertTrue($run->act('stash', 'heroin', 40));
@@ -184,6 +190,36 @@ class RunTest extends TestCase
         $run->state['at'] = 'fr';
         $this->assertFalse($run->act('take', 'heroin', 1));
         $this->assertFalse($run->act('gun', 'colt'));
+    }
+
+    public function test_only_the_long_run_sells_apartments_and_goes_past_day_30(): void
+    {
+        $short = $this->run_(1, ['cash' => 400000]);
+        $this->assertFalse($short->act('home'));
+        $this->assertFalse($this->run_(1, ['day' => 30])->act('fly', 'fr'));
+        $long = $this->run_(1, ['days' => 90, 'day' => 30, 'cash' => 400000]);
+        $this->assertTrue($long->act('home'));
+        $this->assertTrue($long->act('fly', 'fr'));
+        $this->assertFalse($this->run_(1, ['days' => 90, 'day' => 90])->act('fly', 'fr'));
+    }
+
+    public function test_getting_out_of_the_long_run_pays_the_full_price_of_the_home(): void
+    {
+        $set = ['days' => 90, 'flat' => 3, 'cash' => 10000, 'debt' => 0];
+        $out = $this->run_(1, $set);
+        $this->assertSame(70000, $out->view()['worth']);
+        $out->act('leave');
+        $this->assertSame([70000, 60000], [$out->state['over']['score'], $out->state['over']['homeValue']]);
+        for ($i = 1; $i < 50; $i++) {
+            $dead = $this->run_($i, $set + ['encounter' => ['type' => 'rival']]);
+            $dead->act('solve', 'fight');
+            if ($dead->state['over']) {
+                $this->assertSame(45000, $dead->state['over']['score'], 'cash is lost and the home goes for 75%');
+
+                return;
+            }
+        }
+        $this->fail('Never lost');
     }
 
     public function test_wiring_the_debt_costs_double_from_anywhere(): void
@@ -280,7 +316,7 @@ class RunTest extends TestCase
 
     public function test_a_run_saved_before_this_update_still_works(): void
     {
-        $old = array_diff_key($this->run_(1)->state, array_flip(['home', 'flat', 'stash', 'gun', 'armor', 'couriers']));
+        $old = array_diff_key($this->run_(1)->state, array_flip(['days', 'home', 'flat', 'stash', 'gun', 'armor', 'couriers']));
         $run = new Run($old);
         $this->assertSame('gb', $run->view()['home']);
         $this->assertTrue($run->act('fly', 'fr'));
@@ -320,7 +356,7 @@ class RunTest extends TestCase
                     $this->assertLessThan($r['end'], $lands($r));
                 }
                 foreach ($s['heard'] as $r) {
-                    $this->assertLessThanOrEqual(min($r['end'], Rules::DAYS), $lands($r));
+                    $this->assertLessThanOrEqual(min($r['end'], $s['days']), $lands($r));
                 }
                 if ($s['day'] <= 25) {
                     $visits++;

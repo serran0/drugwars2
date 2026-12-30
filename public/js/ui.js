@@ -136,19 +136,21 @@
   };
 
   const rumourText = (r) => `${good(r.good).name} is ${r.kind === 'short' ? 'running short in' : 'flooding'} ${/^United|^Nether/.test(place(r.place).name) ? 'the ' : ''}${place(r.place).name}`;
-  const when = (r) => `days ${r.start} to ${Math.min(r.end, R.days)}`;
+  const when = (r) => `days ${r.start} to ${Math.min(r.end, s.days)}`;
 
   // --- Screens ---
-  const scores = () => '<li><h2>High scores</h2></li>' + best.map((b) => `<li class="score"><span>${b.name ? esc(b.name) : 'Unsigned'}, ${ENDING[b.outcome] || 'got out'} on day ${b.day}</span><b class="num">${money(b.score)}</b></li>`).join('');
+  const scores = (days) => `<section class="board"><h2>${days} days</h2><ol>${best[days].map((b) => `<li><span>${b.name ? esc(b.name) : 'Unsigned'}<small>${ENDING[b.outcome] || 'got out'} on day ${b.day}</small></span><b class="num">${money(b.score)}</b></li>`).join('') || '<li><span>No runs yet. The top spot is free.</span></li>'}</ol></section>`;
+  const allScores = () => `<h2 class="boards-title">High scores</h2><div class="boards">${R.plans.map((x) => scores(x.days)).join('')}</div>`;
 
   function title() {
     app.innerHTML = `<div class="poster"><div class="pic">${A.sunset()}</div><div class="words"><div>
-      <h1>Redeye</h1><p>You have a suitcase, $2,000 and 30 days. You owe Mother Quill $5,000, and it grows every day. Buy cheap in one country, sell dear in another, and get out before anyone reads your file.</p>
-      <div class="row">${saved ? `<button class="main" id="resume" data-act="resume">Continue day ${saved.day}</button><button id="new" data-act="new">New game</button>` : '<button class="main" id="new" data-act="new">Start flying</button>'}</div></div>
-      <ul class="tips">${best.length ? scores() : `
+      <h1>Redeye</h1><p>You have a suitcase, $2,000 and 30 or 90 days. You owe Mother Quill $5,000, and it grows every day. Buy cheap in one country, sell dear in another, and get out before anyone reads your file.</p>
+      <div class="row">${saved ? `<button class="main" id="resume" data-act="resume">Continue day ${saved.day} of ${saved.days}</button><button id="new" data-act="new">New game</button>` : '<button class="main" id="new" data-act="new">Start flying</button>'}</div></div>
+      <ul class="tips">
         <li>${A.goodIcon('cocaine')}<span>30 countries. Each is cheap for one of the goods and pays well for another, and it changes every run.</span></li>
         <li>${A.goodIcon('amph')}<span>Contacts pass on rumours of shortages and gluts. Most are true.</span></li>
-        <li>${A.goodIcon('oxy')}<span>Selling draws heat, and heat draws customs. Three strikes and you’re done.</span></li>`}</ul></div></div>`;
+        <li>${A.goodIcon('oxy')}<span>Selling draws heat, and heat draws customs. Three strikes and you’re done.</span></li></ul>
+      <div class="full">${allScores()}</div></div></div>`;
   }
 
   function stat(name, val, bar) { return `<div><dt>${name}</dt><dd class="num">${val}</dd>${bar || ''}</div>`; }
@@ -176,12 +178,12 @@
   // Shown while you are in your home country
   function homeCard() {
     if (s.at !== s.home) return '';
-    const f = flat(), next = R.homes[s.flat], cost = next ? next.price - f.price : 0, room = f.stash - stashed(), mine = gun();
+    const f = flat(), next = R.plans.find((x) => x.days === s.days).property && R.homes[s.flat], cost = next ? next.price - f.price : 0, room = f.stash - stashed(), mine = gun();
     const rows = R.goods.filter((g) => s.cargo[g.id] || s.stash[g.id]).map((g) => `<li>${A.goodIcon(g.id)}<span><b>${g.name}</b><small>${s.stash[g.id]} in stash, ${s.cargo[g.id]} in luggage</small></span>
       <button id="stash-${g.id}" data-act="stash" data-id="${g.id}" aria-label="Put ${g.name} in the stash" ${s.cargo[g.id] && room ? '' : 'disabled'}>Store</button><button class="sand" id="take-${g.id}" data-act="take" data-id="${g.id}" aria-label="Take ${g.name} from the stash" ${s.stash[g.id] && free() ? '' : 'disabled'}>Take</button></li>`).join('');
     const ware = (act, id, icon, name, price, odds, owned, worse) => `<li>${A.weapon(icon)}<span><b>${name}</b><small>+${pct(odds)} in a fight</small></span><button id="${act}-${icon}" data-act="${act}" data-id="${id}" ${owned || worse || s.cash < price ? 'disabled' : ''}>${owned ? 'Yours' : worse ? 'Weaker' : money(price)}</button></li>`;
     return `<section class="card homecard"><div class="view">${A.home(s.flat, f.name)}<h2>${f.name}<small>Your home. Stash ${stashed()} of ${f.stash}</small></h2></div>
-      <div class="pad trip"><p>${f.text}</p>${next ? `<button class="main" id="home-up" data-act="moveup" ${s.cash >= cost ? '' : 'disabled'}>Move to a ${next.name.toLowerCase()} for ${money(cost)}<small>Stash for ${next.stash} packs</small></button>` : ''}
+      <div class="pad trip"><p>${f.text}</p>${next ? `<button class="main" id="home-up" data-act="moveup" ${s.cash >= cost ? '' : 'disabled'}>Move to a ${next.name.toLowerCase()} for ${money(cost)}<small>Stash for ${next.stash} packs. Get out alive and the full ${money(next.price)} counts in your score</small></button>` : ''}
       <h3>Stash</h3><p class="dim">Nobody searches your home. Packs here are safe on every trip.</p>${rows ? `<ul class="wares">${rows}</ul>` : '<p>Nothing to store yet.</p>'}
       <h3>Gun store</h3><p class="dim">You survive ${pct(s.fight)} of fights as you are. One gun at a time.</p><ul class="wares">${R.guns.map((x) => ware('gun', x.id, x.id, full(x), x.price, x.odds, x.id === s.gun, mine && x.odds < mine.odds)).join('')}${ware('armor', '', 'armor', R.armor.name, R.armor.price, R.armor.odds, s.armor)}</ul></div></section>`;
   }
@@ -189,8 +191,8 @@
   function courierButton(to) {
     const out = s.couriers.find((x) => x.to === to), cost = s.trips[to].courier, w = s.trips[to].fly;
     if (out) return `<p>Your courier ${out.due > s.day ? `lands on day ${out.due}` : 'is there'} and reports prices until day ${out.until}.</p>`;
-    const why = s.couriers.length >= R.courier.max ? `You already have ${R.courier.max} out` : s.day + w.days > R.days ? 'Too far for the days left' : `Lands in ${w.days} day${w.days > 1 ? 's' : ''}, reports prices for ${R.courier.stay} days`;
-    return `<button id="courier" data-act="courier" data-id="${to}" ${s.cash < cost || s.couriers.length >= R.courier.max || s.day + w.days > R.days ? 'disabled' : ''}>Send a courier to scout, ${money(cost)}<small>${why}</small></button>`;
+    const why = s.couriers.length >= R.courier.max ? `You already have ${R.courier.max} out` : s.day + w.days > s.days ? 'Too far for the days left' : `Lands in ${w.days} day${w.days > 1 ? 's' : ''}, reports prices for ${R.courier.stay} days`;
+    return `<button id="courier" data-act="courier" data-id="${to}" ${s.cash < cost || s.couriers.length >= R.courier.max || s.day + w.days > s.days ? 'disabled' : ''}>Send a courier to scout, ${money(cost)}<small>${why}</small></button>`;
   }
 
   const tabs = () => `<div class="tabs" role="group" aria-label="Map region">${Object.entries(REGIONS).map(([k, v]) => `<button id="tab-${k}" data-act="tab" data-id="${k}" aria-pressed="${view === k}">${v}</button>`).join('')}</div>`;
@@ -206,11 +208,11 @@
   }).join('')}</div>`;
 
   function trip() {
-    if (s.day >= R.days) return `<div class="pad trip"><p>This is the last day. Sell what you can: goods you still carry count for only half price.</p><button class="main" id="leave" data-act="leave">Retire</button></div>`;
+    if (s.day >= s.days) return `<div class="pad trip"><p>This is the last day. Sell what you can: goods you still carry count for only half price.</p><button class="main" id="leave" data-act="leave">Retire</button></div>`;
     const key = `<p class="key"><span><i class="lo"></i> usually cheap</span><span><i class="hi"></i> usually pays well</span><span>${mark('short')} shortage now</span><span>${mark('glut')} glut now</span></p>`;
     if (!sel) return `<div class="pad trip">${view === 'world' ? '<p>Pick a country on the map, or a region above.</p>' : key + chips()}</div>`;
     const seen = s.seen[sel], t = s.traits[sel], job = JOB[s.crew[sel]];
-    const way = (f) => { const w = s.trips[sel][f.id], late = s.day + w.days > R.days, poor = w.fare > s.cash; return `<button class="${f.id === 'fly' ? 'main' : 'sand'}" id="go-${f.id}" data-act="go" data-id="${f.id}" ${late || (poor && f.id === 'charter') ? 'disabled' : ''}>${f.name}, ${money(w.fare)}<small>${late ? 'Too far for the days left' : `${w.days} day${w.days > 1 ? 's' : ''}, ${s.load ? pct(w.risk) + ' customs risk' : 'nothing to find'}${poor && f.id === 'fly' ? '. Shortfall goes on the debt' : ''}`}</small></button>`; };
+    const way = (f) => { const w = s.trips[sel][f.id], late = s.day + w.days > s.days, poor = w.fare > s.cash; return `<button class="${f.id === 'fly' ? 'main' : 'sand'}" id="go-${f.id}" data-act="go" data-id="${f.id}" ${late || (poor && f.id === 'charter') ? 'disabled' : ''}>${f.name}, ${money(w.fare)}<small>${late ? 'Too far for the days left' : `${w.days} day${w.days > 1 ? 's' : ''}, ${s.load ? pct(w.risk) + ' customs risk' : 'nothing to find'}${poor && f.id === 'fly' ? '. Shortfall goes on the debt' : ''}`}</small></button>`; };
     return `<div class="pad trip"><h3>${place(sel).city}, ${place(sel).name}</h3><p>Usually cheap for ${good(t.cheap).name}, usually pays well for ${good(t.dear).name}.${Object.entries(s.known[sel] || {}).map(([g, k]) => ` <b>${good(g).name}: ${k === 'short' ? 'shortage' : 'glut'} right now.</b>`).join('')}${job ? ` ${CREW[s.crew[sel]][0]} works here (${job.toLowerCase()}).` : ''}</p>
       <div class="ways">${R.flights.map(way).join('')}</div>${courierButton(sel)}
       ${seen ? `<p>${seen.courier ? `Your courier’s prices from day ${seen.day}:` : `Prices on day ${seen.day}, when you were last there:`}</p><div class="last">${R.goods.map((g) => `<div>${A.goodIcon(g.id)}<span class="num">${seen.prices[g.id] ? money(seen.prices[g.id]) : 'none'}</span></div>`).join('')}</div>` : ''}
@@ -222,7 +224,7 @@
     if (sel === s.at) sel = null;
     view = view || pl.region;
     app.innerHTML = `<header><div class="in"><h1>Redeye</h1><dl class="stats">
-        ${stat('Day', `${s.day} of ${R.days}`, meter(s.day / R.days))}${stat('Cash', short(s.cash))}${stat('Debt', short(s.debt))}
+        ${stat('Day', `${s.day} of ${s.days}`, meter(s.day / s.days))}${stat('Cash', short(s.cash))}${stat('Debt', short(s.debt))}
         ${stat('Luggage', `${s.load}/${s.bags}`, meter(s.load / s.bags))}${stat('Heat', `${Math.round(s.heat)}%`, meter(s.heat / 100, true))}</dl>
         <button id="mute" data-act="mute" aria-pressed="${mute}">${mute ? 'Sound off' : 'Sound on'}</button><button id="menu" data-act="menu">Menu</button></div></header>
       <main><div class="col">
@@ -244,10 +246,10 @@
     const o = s.over;
     app.innerHTML = `<div class="poster"><div class="pic">${o.how === 'jailed' ? A.customs() : o.how === 'killed' ? A.rival() : A.dawn()}</div><div class="words"><div>
       <h1>${o.rank}</h1><p>${o.text}</p><div class="row"><button class="main" id="new" data-act="new">Play again</button><button id="home" data-act="home">Title screen</button></div></div>
-      <div><p>Net worth after debt, day ${o.day}</p><p class="big num">${money(o.score)}</p>
-      ${signed ? '' : '<form class="sign" id="sign-form"><label>Sign the high-score board<input id="name" maxlength="20" required autocomplete="nickname"></label><button class="sand" id="sign">Sign</button></form>'}
-      <p>${flat().name} in ${place(s.home).name}, ${stashed()} packs in the stash.</p>
-      <ul class="tips" style="margin-top:22px">${scores()}</ul></div></div></div>`;
+      <div><p>Net worth after debt, day ${o.day} of ${s.days}</p><p class="big num">${money(o.score)}</p>
+      ${signed ? '' : `<form class="sign" id="sign-form"><label>Sign the ${s.days}-day high-score table<input id="name" maxlength="20" required autocomplete="nickname"></label><button class="sand" id="sign">Sign</button></form>`}
+      <p>${flat().name} in ${place(s.home).name}, ${stashed()} packs in the stash.${o.homeValue ? ` The apartment adds ${money(o.homeValue)} to your score.` : ''}</p>
+      </div><div class="full">${allScores()}</div></div></div>`;
   }
   function render() { if (!s) title(); else if (s.over) ending(); else { board(); if (s.encounter) customsSheet(); } }
 
@@ -338,9 +340,11 @@
   }
 
   // A run starts by choosing where home is
+  let plan = R.plans.some((x) => x.days === store.get('redeye.days')) ? store.get('redeye.days') : R.plans[0].days;
   function chooseHome() {
     const last = store.get('redeye.home');
-    open(`<div class="pad"><h2 id="sheet-title">Where is home?</h2><p>You start here, in a one-bedroom apartment with room to stash ${R.homes[0].stash} packs. Mother Quill and the gun store are here too. Countries close together mean shorter, cheaper flights.</p>
+    open(`<div class="pad"><h2 id="sheet-title">How long do you stay in?</h2><div class="plans" role="group" aria-label="Length of the run">${R.plans.map((x) => `<button id="plan-${x.days}" data-act="plan" data-id="${x.days}" aria-pressed="${x.days === plan}">${x.days} days<small>${x.name}. ${x.text}</small></button>`).join('')}</div>
+      <h2>Where is home?</h2><p>You start here, in a one-bedroom apartment with room to stash ${R.homes[0].stash} packs. Mother Quill and the gun store are here too. Countries close together mean shorter, cheaper flights.</p>
       ${Object.entries(REGIONS).filter(([k]) => k !== 'world').map(([k, v]) => `<h3>${v}</h3><div class="homes">${R.places.filter((x) => x.region === k).map((x) => `<button class="${x.id === last ? 'main' : ''}" id="home-${x.id}" data-act="begin" data-id="${x.id}">${x.name}<small>${x.city}</small></button>`).join('')}</div>`).join('')}
       <button class="quiet" data-act="close">Cancel</button></div>`, true);
     sheet.scrollTop = 0;
@@ -350,13 +354,14 @@
     if (busy) return;
     store.set('redeye.home', home);
     busy = true;
-    const out = await post(BOOT.urls.start, { home });
+    const out = await post(BOOT.urls.start, { home, days: plan });
     busy = false;
     if (!out) return;
     s = saved = out.game; sel = view = null; closeSheet(); render(); scrollTo(0, 0);
   }
   const service = async (name, id) => { if (await act(name, id)) { tone(SFX.good); board(); } };
   const ACTS = {
+    plan(id) { plan = Number(id); store.set('redeye.days', plan); R.plans.forEach((x) => $(`plan-${x.days}`).setAttribute('aria-pressed', String(x.days === plan))); },
     new: chooseHome, begin: start, stash: (id) => amount('stash', id), take: (id) => amount('take', id),
     gun: (id) => service('gun', id), armor: () => service('armor'), moveup: () => service('home'), async wire() { await service('wire'); if (!s.debt) say('Debt cleared. You owe nothing.'); }, courier: (id) => service('courier', id),
     resume() { s = saved; sel = view = null; render(); },

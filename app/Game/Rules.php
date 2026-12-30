@@ -7,7 +7,11 @@ namespace App\Game;
 /** Every number that shapes the game. Tune the balance here. */
 final class Rules
 {
-    public const int DAYS = 30;
+    /** Length in days => what differs. rankScale multiplies the scores needed for each rank. */
+    public const array PLANS = [
+        30 => ['name' => 'Quick run', 'text' => 'You keep the one-bedroom apartment.', 'property' => false, 'rankScale' => 1],
+        90 => ['name' => 'Long haul', 'text' => 'Time to move up, all the way to the penthouse.', 'property' => true, 'rankScale' => 2],
+    ];
 
     public const float INTEREST = 0.05;
 
@@ -94,7 +98,7 @@ final class Rules
     /** Luggage space => cost */
     public const array LUGGAGE = [70 => 2500, 110 => 12000, 160 => 45000];
 
-    /** Where you live. Moving up costs the difference; a home counts for RESALE of its price at the end. */
+    /** Where you live. Moving up costs the difference; getting out of a 90-day run pays its full price, any other ending RESALE of it. */
     public const array HOMES = [
         1 => ['name' => 'One-bedroom apartment', 'text' => 'Damp walls, a mattress and a bucket. It locks, mostly.', 'stash' => 40, 'price' => 0],
         2 => ['name' => 'Two-bedroom apartment', 'text' => 'Working heating and a sofa nobody died on.', 'stash' => 100, 'price' => 15000],
@@ -165,7 +169,7 @@ final class Rules
         );
 
         return [
-            'days' => self::DAYS,
+            'plans' => array_map(fn (int $days, array $p) => ['days' => $days, 'name' => $p['name'], 'text' => $p['text'], 'property' => $p['property']], array_keys(self::PLANS), self::PLANS),
             'homes' => array_values(self::HOMES),
             'resale' => self::RESALE,
             'guns' => $list(self::GUNS, ['name', 'calibre', 'price', 'odds']),
