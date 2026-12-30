@@ -269,7 +269,7 @@
   function fightSheet(e) {
     const cop = e.type === 'police', short = cop && s.cash < e.bribe;
     open(`${cop ? A.police() : A.rival()}<div class="pad"><h2 id="sheet-title">${cop ? 'Police stop' : 'A rival wants your business'}</h2><p>${cop ? 'A patrol car cuts you off on the way from the airport. They want to look in the luggage.' : 'A local drug lord doesn’t like visitors. Hand it all over, or settle it here.'} You carry ${s.load} packs${gun() ? ` and a ${gun().name}` : ''}.</p><div class="choices">
-      ${cop ? `<button class="main" data-act="solve" data-id="bribe">Pay them off<small>${short ? `They want ${money(e.bribe)}. You’re short, so they take all your cash and half your drugs.` : `${money(e.bribe)}, and they forget your face.`}</small></button>` : '<button class="main" data-act="solve" data-id="yield">Give up everything you carry<small>All drugs and your gun. You keep your cash and armor.</small></button>'}
+      ${cop ? `<button class="main" data-act="solve" data-id="bribe">Pay them off<small>${short ? `They want ${money(e.bribe)}. You’re short, so they take all your drugs and half your cash.` : `${money(e.bribe)}, and they forget your face.`}</small></button>` : '<button class="main" data-act="solve" data-id="yield">Give up everything you carry<small>All drugs and your gun. You keep your cash and armor.</small></button>'}
       <button data-act="solve" data-id="fight">Fight<small>${pct(s.fight)} chance to survive. ${cop ? 'Win: keep everything, heat up 25.' : 'Win: keep everything and take some cash.'} Lose: you die and the run ends. Only your home and stash count.</small></button></div></div>`, true);
   }
 

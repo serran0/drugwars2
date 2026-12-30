@@ -262,7 +262,7 @@ class RunTest extends TestCase
         $run->state['cargo']['meth'] = 3;
         $this->assertFalse($run->act('solve', 'yield'));
         $this->assertTrue($run->act('solve', 'bribe'), 'short of money still gets you out alive');
-        $this->assertSame([0, 1], [$run->state['cash'], $run->load()]);
+        $this->assertSame([1000, 0], [$run->state['cash'], $run->load()]);
     }
 
     public function test_every_kind_of_stop_turns_up(): void

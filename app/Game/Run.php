@@ -359,9 +359,9 @@ final class Run
                 $this->news('bad', 'They take '.$this->money($e['bribe']).' and forget your face.');
             } else {
                 // Always a way out alive, even when short of money
-                $s['cash'] = 0;
-                $this->halveGoods();
-                $this->news('bad', 'You come up short, so they take all your cash and half your drugs.');
+                $s['cash'] -= intdiv($s['cash'], 2);
+                $this->dropGoods();
+                $this->news('bad', 'You come up short, so they take all your drugs and half your cash.');
             }
 
             return true;
