@@ -147,7 +147,7 @@
       <h1>Redeye</h1><p>You have a suitcase, $2,000 and 30 or 90 days. You owe Mother Quill $5,000, and it grows every day. Buy cheap in one country, sell dear in another, and get out before anyone reads your file.</p>
       <div class="row">${saved ? `<button class="main" id="resume" data-act="resume">Continue day ${saved.day} of ${saved.days}</button><button id="new" data-act="new">New game</button>` : '<button class="main" id="new" data-act="new">Start flying</button>'}</div></div>
       <ul class="tips">
-        <li>${A.goodIcon('cocaine')}<span>30 countries. Each is cheap for one of the goods and pays well for another, and it changes every run.</span></li>
+        <li>${A.goodIcon('cocaine')}<span>${R.places.length} countries. Each is cheap for one of the goods and pays well for another, and it changes every run.</span></li>
         <li>${A.goodIcon('amph')}<span>Contacts pass on rumours of shortages and gluts. Most are true.</span></li>
         <li>${A.goodIcon('oxy')}<span>Selling draws heat, and heat draws customs. Three strikes and you’re done.</span></li></ul>
       <div class="full">${allScores()}</div></div></div>`;
@@ -183,7 +183,8 @@
       <button id="stash-${g.id}" data-act="stash" data-id="${g.id}" aria-label="Put ${g.name} in the stash" ${s.cargo[g.id] && room ? '' : 'disabled'}>Store</button><button class="sand" id="take-${g.id}" data-act="take" data-id="${g.id}" aria-label="Take ${g.name} from the stash" ${s.stash[g.id] && free() ? '' : 'disabled'}>Take</button></li>`).join('');
     const ware = (act, id, icon, name, price, odds, owned, worse) => `<li>${A.weapon(icon)}<span><b>${name}</b><small>+${pct(odds)} in a fight</small></span><button id="${act}-${icon}" data-act="${act}" data-id="${id}" ${owned || worse || s.cash < price ? 'disabled' : ''}>${owned ? 'Yours' : worse ? 'Weaker' : money(price)}</button></li>`;
     return `<section class="card homecard"><div class="view">${A.home(s.flat, f.name)}<h2>${f.name}<small>Your home. Stash ${stashed()} of ${f.stash}</small></h2></div>
-      <div class="pad trip"><p>${f.text}</p>${next ? `<button class="main" id="home-up" data-act="moveup" ${s.cash >= cost ? '' : 'disabled'}>Move to a ${next.name.toLowerCase()} for ${money(cost)}<small>Stash for ${next.stash} packs. Get out alive and the full ${money(next.price)} counts in your score</small></button>` : ''}
+      <div class="pad trip"><p>${f.text}</p>${next ? `<button class="main" id="home-up" data-act="moveup" ${s.cash >= cost ? '' : 'disabled'}>Move to a ${next.name.toLowerCase()} for ${money(cost)}<small>Stash for ${next.stash} packs, and lying low takes off ${next.hide} heat. Get out alive and the full ${money(next.price)} counts in your score</small></button>` : ''}
+      <button id="lielow" data-act="lielow" ${s.day < s.days ? '' : 'disabled'}>Lie low for a day<small>${s.heat >= 1 ? `Heat down ${Math.round(Math.min(s.heat, f.hide))}, to ${Math.round(Math.max(0, s.heat - f.hide))}%` : 'You have no heat, but tomorrow brings new prices'}${s.debt ? '. The debt still grows' : ''}</small></button>
       <h3>Stash</h3><p class="dim">Nobody searches your home. Packs here are safe on every trip.</p>${rows ? `<ul class="wares">${rows}</ul>` : '<p>Nothing to store yet.</p>'}
       <h3>Gun store</h3><p class="dim">You survive ${pct(s.fight)} of fights as you are. One gun at a time.</p><ul class="wares">${R.guns.map((x) => ware('gun', x.id, x.id, full(x), x.price, x.odds, x.id === s.gun, mine && x.odds < mine.odds)).join('')}${ware('armor', '', 'armor', R.armor.name, R.armor.price, R.armor.odds, s.armor)}</ul></div></section>`;
   }
@@ -363,7 +364,7 @@
   const ACTS = {
     plan(id) { plan = Number(id); store.set('redeye.days', plan); R.plans.forEach((x) => $(`plan-${x.days}`).setAttribute('aria-pressed', String(x.days === plan))); },
     new: chooseHome, begin: start, stash: (id) => amount('stash', id), take: (id) => amount('take', id),
-    gun: (id) => service('gun', id), armor: () => service('armor'), moveup: () => service('home'), async wire() { await service('wire'); if (!s.debt) say('Debt cleared. You owe nothing.'); }, courier: (id) => service('courier', id),
+    gun: (id) => service('gun', id), armor: () => service('armor'), moveup: () => service('home'), lielow: () => service('lielow'), async wire() { await service('wire'); if (!s.debt) say('Debt cleared. You owe nothing.'); }, courier: (id) => service('courier', id),
     resume() { s = saved; sel = view = null; render(); },
     home() { s = null; closeSheet(); render(); },
     spot(id) { if (!busy && id !== s.at) { sel = id; board(); } },

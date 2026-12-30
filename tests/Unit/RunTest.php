@@ -106,9 +106,9 @@ class RunTest extends TestCase
         $this->assertSame($this->play(7)->state, $this->play(7)->state);
     }
 
-    public function test_there_are_thirty_countries_with_a_lender_at_home(): void
+    public function test_there_are_thirty_five_countries_with_a_lender_at_home(): void
     {
-        $this->assertCount(30, Rules::PLACES);
+        $this->assertCount(35, Rules::PLACES);
         $crew = $this->run_(1)->state['crew'];
         $this->assertSame('lender', $crew[Rules::HOME]);
         $this->assertCount(array_sum(Rules::CREW) + 1, $crew);
@@ -220,6 +220,37 @@ class RunTest extends TestCase
             }
         }
         $this->fail('Never lost');
+    }
+
+    public function test_lying_low_costs_a_day_and_hides_you_better_in_nicer_homes(): void
+    {
+        foreach ([1 => 20, 2 => 25, 3 => 30, 4 => 40] as $flat => $drop) {
+            $run = $this->run_(1, ['days' => 90, 'flat' => $flat, 'heat' => 60]);
+            $this->assertTrue($run->act('lielow'));
+            $this->assertEquals([60 - $drop, 2, 5250], [$run->state['heat'], $run->state['day'], $run->state['debt']]);
+            $this->assertSame(2, $run->state['seen']['gb']['day']);
+        }
+        $this->assertFalse($this->run_(1, ['at' => 'fr', 'heat' => 60])->act('lielow'));
+        $this->assertFalse($this->run_(1, ['day' => 30, 'heat' => 60])->act('lielow'));
+        $cool = $this->run_(1, ['heat' => 3]);
+        $cool->act('lielow');
+        $this->assertEquals(0, $cool->state['heat']);
+    }
+
+    public function test_new_countries_join_a_run_saved_before_they_existed(): void
+    {
+        $old = $this->run_(1)->state;
+        foreach (['se', 'co', 'ua', 'ro', 'ly'] as $p) {
+            unset($old['traits'][$p], $old['drift'][$p], $old['prices'][$p], $old['crew'][$p]);
+        }
+        $run = new Run($old);
+        $this->assertSame($run->view()['traits'], (new Run($old))->view()['traits'], 'the same on every load');
+        $this->assertCount(35, $run->view()['traits']);
+        foreach (['se', 'co', 'ua', 'ro', 'ly'] as $p) {
+            $run->state['encounter'] = null;
+            $this->assertTrue($run->act('fly', $p));
+            $this->assertCount(8, $run->view()['prices']);
+        }
     }
 
     public function test_wiring_the_debt_costs_double_from_anywhere(): void

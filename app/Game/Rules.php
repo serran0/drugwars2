@@ -57,8 +57,12 @@ final class Rules
         'gr' => ['name' => 'Greece', 'city' => 'Athens', 'region' => 'europe', 'lat' => 38.0, 'lon' => 23.7],
         'tr' => ['name' => 'Türkiye', 'city' => 'Istanbul', 'region' => 'europe', 'lat' => 41.0, 'lon' => 29.0],
         'no' => ['name' => 'Norway', 'city' => 'Oslo', 'region' => 'europe', 'lat' => 59.9, 'lon' => 10.8],
+        'se' => ['name' => 'Sweden', 'city' => 'Stockholm', 'region' => 'europe', 'lat' => 59.3, 'lon' => 18.1],
+        'ua' => ['name' => 'Ukraine', 'city' => 'Kyiv', 'region' => 'europe', 'lat' => 50.5, 'lon' => 30.5],
+        'ro' => ['name' => 'Romania', 'city' => 'Bucharest', 'region' => 'europe', 'lat' => 44.4, 'lon' => 26.1],
         'ma' => ['name' => 'Morocco', 'city' => 'Casablanca', 'region' => 'africa', 'lat' => 33.6, 'lon' => -7.6],
         'eg' => ['name' => 'Egypt', 'city' => 'Cairo', 'region' => 'africa', 'lat' => 30.0, 'lon' => 31.2],
+        'ly' => ['name' => 'Libya', 'city' => 'Tripoli', 'region' => 'africa', 'lat' => 32.9, 'lon' => 13.2],
         'ng' => ['name' => 'Nigeria', 'city' => 'Lagos', 'region' => 'africa', 'lat' => 6.5, 'lon' => 3.4],
         'ke' => ['name' => 'Kenya', 'city' => 'Nairobi', 'region' => 'africa', 'lat' => -1.3, 'lon' => 36.8],
         'za' => ['name' => 'South Africa', 'city' => 'Cape Town', 'region' => 'africa', 'lat' => -33.9, 'lon' => 18.4],
@@ -75,6 +79,7 @@ final class Rules
         'us' => ['name' => 'United States', 'city' => 'New York', 'region' => 'americas', 'lat' => 40.7, 'lon' => -74.0],
         'ca' => ['name' => 'Canada', 'city' => 'Toronto', 'region' => 'americas', 'lat' => 43.7, 'lon' => -79.4],
         'mx' => ['name' => 'Mexico', 'city' => 'Mexico City', 'region' => 'americas', 'lat' => 19.4, 'lon' => -99.1],
+        'co' => ['name' => 'Colombia', 'city' => 'Bogotá', 'region' => 'americas', 'lat' => 4.7, 'lon' => -74.1],
         'br' => ['name' => 'Brazil', 'city' => 'Rio de Janeiro', 'region' => 'americas', 'lat' => -22.9, 'lon' => -43.2],
         'ar' => ['name' => 'Argentina', 'city' => 'Buenos Aires', 'region' => 'americas', 'lat' => -34.6, 'lon' => -58.4],
     ];
@@ -98,12 +103,12 @@ final class Rules
     /** Luggage space => cost */
     public const array LUGGAGE = [70 => 2500, 110 => 12000, 160 => 45000];
 
-    /** Where you live. Moving up costs the difference; getting out of a 90-day run pays its full price, any other ending RESALE of it. */
+    /** Where you live. hide: heat lost by lying low there for a day. Moving up costs the difference; getting out of a 90-day run pays its full price, any other ending RESALE of it. */
     public const array HOMES = [
-        1 => ['name' => 'One-bedroom apartment', 'text' => 'Damp walls, a mattress and a bucket. It locks, mostly.', 'stash' => 40, 'price' => 0],
-        2 => ['name' => 'Two-bedroom apartment', 'text' => 'Working heating and a sofa nobody died on.', 'stash' => 100, 'price' => 15000],
-        3 => ['name' => 'Three-bedroom apartment', 'text' => 'Oak floors, good light and very discreet neighbours.', 'stash' => 220, 'price' => 60000],
-        4 => ['name' => 'Four-bedroom penthouse suite', 'text' => 'The top floor. The whole city is your night light.', 'stash' => 500, 'price' => 250000],
+        1 => ['name' => 'One-bedroom apartment', 'text' => 'Damp walls, a mattress and a bucket. It locks, mostly.', 'stash' => 40, 'hide' => 20, 'price' => 0],
+        2 => ['name' => 'Two-bedroom apartment', 'text' => 'Working heating and a sofa nobody died on.', 'stash' => 100, 'hide' => 25, 'price' => 15000],
+        3 => ['name' => 'Three-bedroom apartment', 'text' => 'Oak floors, good light and very discreet neighbours.', 'stash' => 220, 'hide' => 30, 'price' => 60000],
+        4 => ['name' => 'Four-bedroom penthouse suite', 'text' => 'The top floor. The whole city is your night light.', 'stash' => 500, 'hide' => 40, 'price' => 250000],
     ];
 
     public const float RESALE = 0.75;

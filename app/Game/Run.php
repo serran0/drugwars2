@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Game;
 
+use Random\Engine\Mt19937;
 use Random\Engine\Secure;
 use Random\Randomizer;
 
@@ -22,6 +23,27 @@ final class Run
             'days' => 30, 'home' => Rules::HOME, 'flat' => 1, 'stash' => array_fill_keys(array_keys(Rules::GOODS), 0),
             'gun' => null, 'armor' => false, 'couriers' => [],
         ];
+        $this->addNewPlaces();
+    }
+
+    /** Countries added to the game after a run was saved join it, dealt the same way on every load */
+    private function addNewPlaces(): void
+    {
+        $s = &$this->state;
+        if (! $s['traits']) {
+            return; // a brand new run deals everything itself
+        }
+        foreach (array_diff_key(Rules::PLACES, $s['traits']) as $p => $_) {
+            $dice = new Randomizer(new Mt19937(crc32($p.json_encode($s['traits']['gb']).$s['home'])));
+            [$cheap, $dear] = $dice->shuffleArray(array_keys(Rules::GOODS));
+            $s['traits'][$p] = ['cheap' => $cheap, 'dear' => $dear];
+            foreach (Rules::GOODS as $g => $good) {
+                $s['drift'][$p][$g] = 0.7 + $dice->nextFloat() * 0.6;
+                $s['prices'][$p][$g] = (int) round($good['base'] * $s['drift'][$p][$g] * match ($g) {
+                    $cheap => Rules::CHEAP, $dear => Rules::DEAR, default => 1
+                });
+            }
+        }
     }
 
     public static function start(string $home = Rules::HOME, int $days = 30, Randomizer $dice = new Randomizer(new Secure)): self
@@ -92,6 +114,7 @@ final class Run
             'stash' => $this->stash((string) $id, $amount),
             'take' => $this->take((string) $id, $amount),
             'home' => $this->moveUp(),
+            'lielow' => $this->lieLow(),
             'gun' => $this->buyGun((string) $id),
             'armor' => $this->buyArmor(),
             'fixer' => $this->payFixer(),
@@ -599,6 +622,24 @@ final class Run
         $this->state['stash'][$id] -= $n;
         // What it cost is forgotten in the stash; count it at a typical price
         $this->stow($id, $n, Rules::GOODS[$id]['base']);
+
+        return true;
+    }
+
+    /** Stay in for a day. Nicer homes hide you better; the total includes the usual daily fade. */
+    private function lieLow(): bool
+    {
+        $s = &$this->state;
+        if (! $this->atHome() || $s['day'] >= $s['days']) {
+            return false;
+        }
+        $before = $s['heat'];
+        $this->passDay();
+        $s['heat'] = max(0, $before - Rules::HOMES[$s['flat']]['hide']);
+        $this->reprice();
+        $this->couriersReport();
+        $this->arrive();
+        $this->news('good', $before > 0 ? 'You keep the curtains shut for a day. Heat down '.round($before - $s['heat']).'.' : 'You keep the curtains shut for a day. Nobody was looking anyway.');
 
         return true;
     }

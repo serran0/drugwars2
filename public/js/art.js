@@ -182,7 +182,7 @@
     return `M${x1} ${y1}Q${(x1 + x2) / 2} ${(y1 + y2) / 2 - Math.hypot(x2 - x1, y2 - y1) * 0.22} ${x2} ${y2}`;
   }
   // Labels that would collide in the crowded parts sit to the left or below: [dx, dy, anchor]
-  const LABEL = { au: [-9, -2, 'end'], ar: [-9, 0, 'end'], za: [9, 4, 'start'], de: [9, -5, 'start'], nl: [0, -14, 'middle'], gr: [-9, 3, 'end'], gb: [-17, -8, 'end'], fr: [-9, 6, 'end'], ch: [9, 1, 'start'], ca: [6, -9, 'start'], cn: [-9, -4, 'end'], jp: [9, 4, 'start'], kr: [-6, 15, 'middle'], ae: [9, 5, 'start'], vn: [9, 0, 'start'], th: [-9, 5, 'end'] };
+  const LABEL = { no: [-9, 2, 'end'], se: [9, 6, 'start'], ua: [0, -12, 'middle'], ro: [0, -12, 'middle'], tr: [-2, 19, 'middle'], ly: [0, 20, 'middle'], co: [-9, 3, 'end'], au: [-9, -2, 'end'], ar: [-9, 0, 'end'], za: [9, 4, 'start'], de: [9, -5, 'start'], nl: [0, -14, 'middle'], gr: [-9, 3, 'end'], gb: [-17, -8, 'end'], fr: [-9, 6, 'end'], ch: [9, 1, 'start'], ca: [6, -9, 'start'], cn: [-9, -4, 'end'], jp: [9, 4, 'start'], kr: [-6, 15, 'middle'], ae: [9, 5, 'start'], vn: [9, 0, 'start'], th: [-9, 5, 'end'] };
   function map(s, sel, view) {
     const v = VIEWS[view], k = v[2] / 560, all = root.BOOT_PLACES;
     const land = (id) => `<path d="${WORLD.lands[id]}" class="land${id === s.at ? ' here' : ''}${id === sel ? ' sel' : ''}" data-act="spot" data-id="${id}"/>`;
